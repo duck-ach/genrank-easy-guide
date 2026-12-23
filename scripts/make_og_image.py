@@ -43,13 +43,13 @@ def main():
     d.text((72, 250), "AI가 추천한 은행·통신·보험·병원,", font=sub, fill=INK)
     d.text((72, 306), "어려운 말은 쉽게 풀고 사기 주의까지", font=sub, fill=INK)
 
-    # 강조 띠
-    d.rounded_rectangle([72, 392, 730, 470], radius=18, fill=CARD, outline=WARN, width=5)
-    d.text((96, 431), "쉬운 말 풀이 · 소리로 듣기 · 공식 전화번호 · 가족 확인", font=font(FONT_REG, 32), fill=WARN, anchor="lm")
+    # 강조 띠 (왼쪽) + AI 추천 배지 (오른쪽) — 간격·여백 여유 있게
+    d.rounded_rectangle([72, 392, 766, 470], radius=18, fill=CARD, outline=WARN, width=5)
+    d.text((419, 431), "쉬운 말 풀이 · 소리 듣기 · 공식 전화 · 가족 확인", font=font(FONT_REG, 27), fill=WARN, anchor="mm")
 
     # 오른쪽 아래 숫자 카드
-    d.rounded_rectangle([770, 392, 1130, 470], radius=18, fill=ACCENT, outline=INK, width=5)
-    d.text((950, 431), "AI 6곳 추천 순위", font=font(FONT_REG, 36), fill="#FFFFFF", anchor="mm")
+    d.rounded_rectangle([792, 392, 1128, 470], radius=18, fill=ACCENT, outline=INK, width=5)
+    d.text((960, 431), "AI 6곳 추천 순위", font=font(FONT_REG, 34), fill="#FFFFFF", anchor="mm")
 
     # 아래 출처
     small = font(FONT_REG, 30)
