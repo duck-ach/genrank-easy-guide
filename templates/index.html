@@ -96,6 +96,8 @@
 <section class="section" aria-labelledby="scam-h">
   <h2 id="scam-h">AI 시대, 요즘 유행하는 사기 주의보</h2>
   <p class="lead">AI를 나쁜 사람도 씁니다. 딱 세 가지만 기억하세요.</p>
+  {% set link_anchor = 'home' %}
+  {% include "_link_warning.html" %}
   <div class="scam-grid">
     {% for s in scam_types %}
     <article class="card scam-card">

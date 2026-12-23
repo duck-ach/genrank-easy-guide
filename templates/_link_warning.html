@@ -1,0 +1,9 @@
+{% if knowledge.link_warning %}
+<section class="card warn-card link-warning" aria-labelledby="link-warning-h-{{ link_anchor|default('page') }}">
+  <p class="chip chip-warn">꼭 기억하세요</p>
+  <h2 id="link-warning-h-{{ link_anchor|default('page') }}">📵 {{ knowledge.link_warning.title }}</h2>
+  <ul class="dot-list big">
+    {% for line in knowledge.link_warning.lines %}<li>{{ line }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}

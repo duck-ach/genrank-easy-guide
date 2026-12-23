@@ -7,6 +7,9 @@
   <p class="source-line">전화번호 안내: 경찰 112 · 금융감독원 1332 · 한국인터넷진흥원 118</p>
 </header>
 
+{% set link_anchor = 'scam' %}
+{% include "_link_warning.html" %}
+
 {% for s in scams %}
 <section class="card scam-detail" id="{{ s.id }}" aria-labelledby="scam-h-{{ s.id }}">
   <p class="chip chip-warn">사기 유형 {{ loop.index }}</p>

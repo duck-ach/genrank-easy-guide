@@ -39,6 +39,8 @@
   </section>
 
   <aside class="side-col">
+    {% set link_anchor = 'brand' %}
+    {% include "_link_warning.html" %}
     <section class="card warn-card" aria-labelledby="caution-h">
       <h2 id="caution-h">사기·주의 포인트</h2>
       {% if not guide.has_entry %}
@@ -75,6 +77,7 @@
       {% else %}
       <p class="empty-note">이 서비스의 공식 번호는 아직 등록하지 않았어요. 공식 홈페이지나 카드 뒷면의 번호로 확인하세요. 전화번호 안내는 국번 없이 114예요.</p>
       {% endif %}
+      <p class="small muted">문자(SMS)·카톡으로 온 파란 링크는 누르지 말고, 여기 공식 번호나 가족에게 먼저 물어보세요.</p>
     </section>
   </aside>
 </div>

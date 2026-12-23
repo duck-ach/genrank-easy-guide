@@ -169,6 +169,26 @@ class PageTests(unittest.TestCase):
         self.assertIn('href="tel:112"', html)
         self.assertIn('href="tel:1332"', html)
         self.assertIn('href="tel:118"', html)
+        # 문자·카톡 링크 클릭 주의와 가짜 앱·원격제어 앱 설치 유도 경고
+        self.assertIn("문자(SMS)·카톡으로 온 파란 인터넷 주소(링크)는 먼저 누르지 마세요.", html)
+        self.assertIn("짧은 주소(bit.ly 등)", html)
+        self.assertIn("원격제어 앱", html)
+        self.assertIn("100% 사기일 수 있어요", html)
+
+    def test_link_warning_on_key_pages(self):
+        paths = [
+            ("/", "home"),
+            ("/scam-guide", "scam"),
+            ("/category/services-financial-banks", "category"),
+            ("/question/financial-payments-best-general-2", "question"),
+            ("/brand/카카오뱅크", "brand"),
+        ]
+        for path, anchor in paths:
+            html = self.get(path).get_data(as_text=True)
+            self.assertIn(f'id="link-warning-h-{anchor}"', html, path)
+            self.assertIn("문자(SMS)·카톡으로 온 파란 인터넷 주소(링크)는 먼저 누르지 마세요.", html, path)
+            self.assertIn("‘새 앱을 깔아라’", html, path)
+            self.assertIn("궁금하면 링크를 누르지 말고, 아래 공식 고객센터 전화나 가족에게 먼저 물어보세요.", html, path)
 
     # --- 검색 -------------------------------------------------------------
     def test_search(self):
@@ -336,6 +356,15 @@ class DataTests(unittest.TestCase):
             self.assertGreaterEqual(len(s["never"]), 3, s["id"])
             for n in ["112", "1332", "118"]:
                 self.assertIn(n, s["phones"], s["id"])
+        # 세 유형 모두 링크 클릭 주의를 포함한다
+        for s in KB["scam_types"]:
+            joined = " ".join(s["signs"] + s["check"] + s["never"])
+            self.assertIn("링크", joined, s["id"])
+        lw = KB["link_warning"]
+        self.assertGreaterEqual(len(lw["lines"]), 4)
+        joined = " ".join(lw["lines"])
+        for word in ["문자(SMS)", "카톡", "파란", "bit.ly", "새 앱", "원격제어 앱", "가족"]:
+            self.assertIn(word, joined)
 
     def test_no_secret_key_in_tracked_files(self):
         """API 키(grk_...)가 .env 밖의 파일에 들어가면 안 된다."""

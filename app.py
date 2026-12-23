@@ -254,6 +254,9 @@ def sms_href(text: str) -> str:
     return "sms:?" + urlencode({"body": text})
 
 
+LINK_CAUTION_LINE = "문자(SMS)·카톡으로 온 파란 링크는 누르지 말고, 공식 번호나 가족에게 먼저 확인해 주세요."
+
+
 def family_text_for_question(q: dict, view: dict, guide: dict) -> str:
     lines = ["[가족에게 확인 부탁]", f'질문: "{q["text"]}"']
     top = view.get("consensus", [])[:3]
@@ -263,6 +266,7 @@ def family_text_for_question(q: dict, view: dict, guide: dict) -> str:
     if cautions:
         lines.append("꼭 확인할 것: " + cautions[0])
     lines.append("처음 보는 번호·링크로 돈을 보내지 말고, 공식 번호로 다시 확인해 주세요.")
+    lines.append(LINK_CAUTION_LINE)
     lines.append(f"출처: GenRank.com (측정 주 {q.get('week_start') or ''})")
     return "\n".join(lines)
 
@@ -275,6 +279,7 @@ def family_text_for_category(cat: dict, guide: dict, phones: list[dict]) -> str:
     if phones:
         lines.append("공식 번호: " + " · ".join(f"{p['label']} {p['number']}" for p in phones[:3]))
     lines.append("계약·결제 전에 꼭 가족과 함께 확인해 주세요.")
+    lines.append(LINK_CAUTION_LINE)
     lines.append(f"출처: GenRank.com (측정 주 {cat.get('week_start') or ''})")
     return "\n".join(lines)
 
@@ -287,6 +292,7 @@ def family_text_for_brand(brand: dict, guide: dict) -> str:
         lines.append("꼭 확인할 것: " + guide["cautions"][0])
     if guide.get("phones"):
         lines.append("공식 번호: " + " · ".join(f"{p['label']} {p['number']}" for p in guide["phones"]))
+    lines.append(LINK_CAUTION_LINE)
     lines.append(f"출처: GenRank.com (측정 주 {brand.get('week_start') or ''})")
     return "\n".join(lines)
 
@@ -575,6 +581,7 @@ def scam_guide():
         rq = (snap.get("questions") or {}).get(s.get("related_question") or "")
         scams.append({**s, "phone_objs": phones, "related_question_text": rq["text"] if rq else None})
     fam_lines = ["[가족에게 확인 부탁]", "요즘 AI로 만든 가짜 영상·가짜 목소리·가짜 문자 사기가 많아요.",
+                 "문자(SMS)·카톡으로 온 파란 링크는 먼저 누르지 말고, ‘새 앱·원격제어 앱’을 깔아 달라고 해도 거절해 주세요.",
                  "돈을 보내기 전에 꼭 저에게 먼저 물어봐 주세요.",
                  "확인·신고 전화: 경찰 112 · 금융감독원 1332 · 한국인터넷진흥원 118"]
     fam = "\n".join(fam_lines)

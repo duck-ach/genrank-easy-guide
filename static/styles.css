@@ -252,6 +252,8 @@ main:focus { outline: none; }
 
 .warn-card { background: var(--warn-bg); border-color: var(--warn); }
 .warn-card h2, .warn-card h3 { color: var(--warn); }
+.link-warning { border-width: 3px; }
+.link-warning .dot-list.big li { font-size: 1.03rem; font-weight: 700; }
 .note-card { background: var(--amber-bg); border-color: var(--amber); }
 .note-card h2 { color: var(--amber); }
 

@@ -55,6 +55,8 @@
   </section>
 
   <aside class="side-col">
+    {% set link_anchor = 'category' %}
+    {% include "_link_warning.html" %}
     <section class="card warn-card" aria-labelledby="caution-h">
       <h2 id="caution-h">이 분야에서 조심할 것</h2>
       <ul class="dot-list">
@@ -84,7 +86,7 @@
         </li>
         {% endfor %}
       </ul>
-      <p class="small muted">번호는 2026-12-23에 각 회사 공식 안내에서 확인했어요. 문자로 받은 번호는 믿지 말고 여기 번호로 직접 거세요.</p>
+      <p class="small muted">번호는 2026-12-23에 각 회사 공식 안내에서 확인했어요. 문자에 적힌 번호와 파란 링크는 믿지 말고, 여기 번호로 직접 거세요.</p>
     </section>
     {% endif %}
   </aside>
