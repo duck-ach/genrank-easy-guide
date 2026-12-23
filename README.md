@@ -4,7 +4,7 @@
 
 ### 🚀 바로 배포하기 · 🌐 실제 서비스 주소
 
-- **🌐 실제 서비스 주소 (배포 후 확정)**: **`배포 완료 후 이 자리에 확정 URL을 적습니다`** — 배포가 끝나면 이 줄을 `https://<배포주소>`로 바꿔 주세요.
+- **🌐 실제 서비스 주소**: **<https://genrank-easy-guide.onrender.com>** — 지금 바로 열 수 있습니다. (2026-12-23 Render Blueprint로 배포 완료 · 상태 확인: <https://genrank-easy-guide.onrender.com/healthz> · Render 무료 플랜은 한동안 접속이 없으면 첫 화면이 50초쯤 늦게 뜰 수 있습니다.)
 - **Render 원클릭 배포 (Blueprint)**: <a href="https://render.com/deploy?repo=https://github.com/duck-ach/genrank-easy-guide"><img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render" height="40"></a>
   - 링크: <https://render.com/deploy?repo=https://github.com/duck-ach/genrank-easy-guide>
   - 버튼을 누르면 이 저장소의 `render.yaml`을 읽어 무료 Web Service `genrank-easy-guide`를 만듭니다. 배포 화면에서 `GENRANK_API_KEY`(GenRank.com API v2 키)와 `SITE_URL`(배포 주소)만 입력하면 바로 올라갑니다.
