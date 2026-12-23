@@ -409,7 +409,9 @@ class DataTests(unittest.TestCase):
         data = json.loads((ROOT / "data" / "scam-news.json").read_text(encoding="utf-8"))
         items = data["items"]
         self.assertGreaterEqual(len(items), 4)
-        self.assertTrue(data["updated_at"].startswith("2026-12-23"))
+        # 갱신일은 매일 아침 자동 갱신 때마다 바뀌므로 '최신 뉴스 날짜 이상'인지만 본다.
+        self.assertRegex(data["updated_at"], r"^\d{4}-\d{2}-\d{2}T")
+        self.assertGreaterEqual(data["updated_at"][:10], max(it["date"] for it in items))
         for it in items:
             self.assertEqual(len(it["actions"]), 3, it["id"])
             self.assertTrue(it["summary"], it["id"])
@@ -444,7 +446,7 @@ class DataTests(unittest.TestCase):
         app_module.app.testing = True
         payload = json.loads(app_module.app.test_client().get("/healthz").get_data(as_text=True))
         self.assertGreaterEqual(payload["scam_news"], 4)
-        self.assertTrue(payload["scam_news_updated_at"].startswith("2026-12-23"))
+        self.assertRegex(payload["scam_news_updated_at"], r"^\d{4}-\d{2}-\d{2}T")
 
     def test_scam_news_fetch_script_helpers(self):
         sys.path.insert(0, str(ROOT / "scripts"))

@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-23T19:55:00+09:00",
+  "updated_at": "2026-12-24T08:22:17+09:00",
   "note": "2026-12-23 저녁 KST 기준, 웹 검색으로 확인한 한국의 최신 보이스피싱·스미싱·해킹·개인정보유출 보도(연합뉴스 등)를 쉬운 말로 줄인 자료입니다. 갱신: python3 scripts/fetch_scam_news.py",
   "items": [
     {
@@ -22,6 +22,27 @@
         "published": "2026-12-23"
       },
       "curated": true
+    },
+    {
+      "id": "auto-voice-phishing-20261223-5120a43a",
+      "date": "2026-12-23",
+      "kind": "보이스피싱",
+      "title": "개인정보 유출 뒤 맞춤형 사기 비상... 피싱·대출 피해 5만건 돌파 눈앞",
+      "summary": "보안뉴스 보도에 나온 최신 보이스피싱 소식이에요. 자세한 내용은 아래 출처 기사에서 확인하세요.",
+      "actions": [
+        "검찰·경찰·금감원은 전화로 돈을 보내거나 현금·수표를 넘기라고 하지 않아요. 전화를 바로 끊으세요.",
+        "“비밀로 하세요”, “숙박업소로 가 있으세요”라고 하면 100% 사기예요. 가족이나 112에 바로 알리세요.",
+        "돈을 보냈다면 지체 없이 112와 은행에 알려 계좌 지급정지를 요청하세요."
+      ],
+      "image": "/static/img/news-auto-voice-phishing-20261223-5120a43a.png",
+      "image_alt": "휴대전화를 내려놓고 손바닥으로 멈추는 손짓을 하는 할머니와, 전화기에서 연기처럼 부서져 사라지는 사기꾼 그림자",
+      "source": {
+        "outlet": "보안뉴스",
+        "title": "개인정보 유출 뒤 맞춤형 사기 비상... 피싱·대출 피해 5만건 돌파 눈앞",
+        "url": "https://news.google.com/rss/articles/CBMia0FVX3lxTE5NMUVDNzVuaFZKVTZ6ZklKa0NuZE44YkhjRlNoOFFycVlfQzk1SzhfQld2bGgxeGRiSkxhMUJtTG10V1FxUWxpclhkRUZQRDhjZ2NRUjZWNzQ1NVNuX3pKU1oxUTdaWGdjbVhR?oc=5",
+        "published": "2026-12-23"
+      },
+      "curated": false
     },
     {
       "id": "sectanine-extra-leak-20261222",
