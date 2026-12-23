@@ -103,7 +103,20 @@
   <div class="scam-grid">
     {% for s in scam_types %}
     <article class="card scam-card">
-      {% if s.image %}<img class="card-illu" src="{{ url_for('static', filename=s.image) }}" alt="{{ s.image_alt }}" width="1344" height="756">{% endif %}
+      {% if s.image %}
+      <figure class="comic-figure">
+        <img class="comic-illu" src="{{ url_for('static', filename=s.image) }}" alt="{{ s.image_alt }}" width="1024" height="1024">
+        {% if s.comic_captions %}
+        <figcaption>
+          <ol class="comic-captions">
+            {% for line in s.comic_captions %}
+            <li><span class="comic-num" aria-hidden="true">{{ ['①','②','③','④'][loop.index0] }}</span><span class="comic-text">{{ line }}</span></li>
+            {% endfor %}
+          </ol>
+        </figcaption>
+        {% endif %}
+      </figure>
+      {% endif %}
       <p class="chip chip-warn">사기 주의 {{ loop.index }}</p>
       <h3><a href="/scam-guide#{{ s.id }}">{{ s.title }}</a></h3>
       <p>{{ s.one_line }}</p>
@@ -119,7 +132,7 @@
   <h2 id="quick-h">AI 추천 쉬운 말 확인</h2>
   <p class="lead">어르신이 가장 많이 궁금해하는 세 가지만 골랐어요. 누르면 AI가 추천한 곳을 쉬운 말로 풀고, 사기 주의와 공식 전화번호까지 알려드려요.</p>
   <figure class="guide-hero-illu">
-    <img src="{{ url_for('static', filename='img/guide-hero.png') }}" alt="손주가 어르신에게 큰 스마트폰 화면으로 이해하기 쉽게 설명해 드리는 그림" width="1344" height="756">
+    <img src="{{ url_for('static', filename='img/guide-hero.png') }}" alt="손주가 어르신에게 큰 스마트폰 화면으로 이해하기 쉽게 설명해 드리는 그림" width="1152" height="864">
   </figure>
   <div class="quick-grid">
     {% for q in quick_links %}

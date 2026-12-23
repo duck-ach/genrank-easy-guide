@@ -38,7 +38,8 @@ class PageTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("손주처럼 쉬운 AI 안내소", html)
         self.assertIn('property="og:image"', html)
-        self.assertIn("/static/og-image.png", html)
+        self.assertIn("/static/og-image.png?v=20261224", html)
+        self.assertIn("/static/og-image.png?v=20261224", html.split('name="twitter:image"')[1][:120])
         self.assertIn("application/ld+json", html)
         self.assertIn('<link rel="canonical"', html)
         self.assertIn("측정 주", html)
@@ -289,7 +290,8 @@ class IllustrationAndNewsImageTests(unittest.TestCase):
         cls.client = app_module.app.test_client()
 
     def test_guide_illustrations_exist_and_are_served(self):
-        for name in ["guide-hero.png", "scam-fake-ad.png", "scam-sms-link.png", "scam-voice.png"]:
+        for name in ["guide-hero.png", "scam-fake-ad.png", "scam-sms-link.png", "scam-voice.png",
+                     "comic-fake-ad.png", "comic-sms-link.png", "comic-voice.png"]:
             p = ROOT / "static" / "img" / name
             self.assertTrue(p.is_file(), name)
             data = p.read_bytes()
@@ -302,17 +304,45 @@ class IllustrationAndNewsImageTests(unittest.TestCase):
             finally:
                 r.close()
 
+    def test_comic_images_are_256_color_palette_png(self):
+        for name in ["comic-fake-ad.png", "comic-sms-link.png", "comic-voice.png"]:
+            data = (ROOT / "static" / "img" / name).read_bytes()
+            # PNG IHDR 색상 유형 바이트(25번째 바이트): 3 = indexed-color palette (256색 이하)
+            self.assertEqual(data[25], 3, name)
+
     def test_illustrations_are_placed_on_pages(self):
         home = self.client.get("/").get_data(as_text=True)
         scam = self.client.get("/scam-guide").get_data(as_text=True)
         question = self.client.get("/question/telecom-best-general-5").get_data(as_text=True)
         category = self.client.get("/category/services-financial-banks").get_data(as_text=True)
+        # 사기 주의보 3종 카드: 4칸 만화
+        for name in ["comic-fake-ad.png", "comic-sms-link.png", "comic-voice.png"]:
+            self.assertIn(f"/static/img/{name}", home)
+            self.assertIn(f"/static/img/{name}", scam)
+        # 뉴스 카드: 모던 플랫 그림(kind별 기본값) + 메인 안내 그림
         for name in ["scam-fake-ad.png", "scam-sms-link.png", "scam-voice.png", "guide-hero.png"]:
             self.assertIn(name, home)
-        for name in ["scam-fake-ad.png", "scam-sms-link.png", "scam-voice.png"]:
-            self.assertIn(f"/static/img/{name}", scam)
         self.assertIn("/static/img/guide-hero.png", question)
         self.assertIn("/static/img/guide-hero.png", category)
+
+    def test_comic_captions_are_shown_under_comic(self):
+        for path in ("/", "/scam-guide"):
+            html = self.client.get(path).get_data(as_text=True)
+            for num in ["①", "②", "③", "④"]:
+                self.assertIn(f'<span class="comic-num" aria-hidden="true">{num}</span>', html, (path, num))
+            self.assertIn("손주에게 직접 전화해 확인해요.", html)
+            self.assertIn("손주나 112(경찰)에 직접 걸어 확인해요.", html)
+            self.assertIn("누르지 않고 닫고, 가족과 상의해요.", html)
+
+    def test_og_image_cache_version_with_empty_site_url(self):
+        old = app_module.SITE_URL
+        try:
+            app_module.SITE_URL = ""
+            html = self.client.get("/").get_data(as_text=True)
+            self.assertIn('content="/static/og-image.png?v=20261224"', html)
+            self.assertNotIn("//static/og-image.png", html)
+        finally:
+            app_module.SITE_URL = old
 
     def test_news_kind_fallback_images(self):
         self.assertEqual(app_module.news_image_fields({"kind": "스미싱"})[0], "/static/img/scam-sms-link.png")

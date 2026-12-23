@@ -75,22 +75,45 @@ QUICK_LINKS = [
     {"key": "services-financial-payments", "label": "간편결제", "desc": "카카오페이·네이버페이 같은 결제 서비스 보기"},
 ]
 
-# 사기 유형별 안내 일러스트 (static/img/)
+# 사기 유형별 4칸 만화 (static/img/comic-*.png · 따뜻한 한국 신문 수채화 2x2)
 SCAM_IMAGES = {
-    "ai-fake-ad": ("img/scam-fake-ad.png", "가짜 광고 화면 앞에 빨간 경고 방패가 떠 있는 그림"),
-    "ai-voice": ("img/scam-voice.png", "수상한 전화를 끊고 가족·경찰에게 확인 전화를 거는 그림"),
-    "ai-sms": ("img/scam-sms-link.png", "문자 속 파란 링크를 누르려는 손을 멈추게 하는 경고 그림"),
+    "ai-fake-ad": ("img/comic-fake-ad.png", "스마트폰의 번쩍이는 가짜 광고를 돋보기로 살펴보고 가족과 상의하는 4칸 만화"),
+    "ai-voice": ("img/comic-voice.png", "수상한 전화를 끊고 빨간 통화 종료 버튼을 누른 뒤 손주에게 확인 전화를 거는 4칸 만화"),
+    "ai-sms": ("img/comic-sms-link.png", "문자 속 파란 링크를 누르려다 멈추고 손주에게 직접 전화해 확인하는 4칸 만화"),
+}
+
+# 4칸 만화 바로 아래에 붙이는 ①②③④ 짧은 한글 자막 (각 칸 순서)
+SCAM_COMIC_CAPTIONS = {
+    "ai-fake-ad": [
+        "스마트폰에 번쩍이는 광고가 떠요.",
+        "너무 좋아 보여서 돋보기로 자세히 봐요.",
+        "알고 보니 가짜! 빨간 X가 보여요.",
+        "누르지 않고 닫고, 가족과 상의해요.",
+    ],
+    "ai-voice": [
+        "집에 전화가 와서 받아요.",
+        "전화기 너머 수상하고 다급한 목소리!",
+        "일단 끊고 빨간 통화 종료를 눌러요.",
+        "손주나 112(경찰)에 직접 걸어 확인해요.",
+    ],
+    "ai-sms": [
+        "모르는 문자와 파란 링크가 와요.",
+        "링크를 누르려는 순간, 잠깐 멈춰요!",
+        "누르지 말고, 왜 그런지 생각해 봐요.",
+        "손주에게 직접 전화해 확인해요.",
+    ],
 }
 
 
 def scam_with_image(s: dict | None) -> dict | None:
-    """사기 유형 dict에 화면에 띄울 일러스트 경로·대체 글자를 붙인다."""
+    """사기 유형 dict에 화면에 띄울 만화 경로·대체 글자·4줄 자막을 붙인다."""
     if not s:
         return s
-    hit = SCAM_IMAGES.get(s.get("id") or "")
+    sid = s.get("id") or ""
+    hit = SCAM_IMAGES.get(sid)
     if not hit:
         return s
-    return {**s, "image": hit[0], "image_alt": hit[1]}
+    return {**s, "image": hit[0], "image_alt": hit[1], "comic_captions": SCAM_COMIC_CAPTIONS.get(sid, [])}
 
 
 # 매일 아침 새 뉴스에 맞는 일러스트가 data/scam-news.json의 items[].image로 들어온다.
@@ -454,12 +477,14 @@ def inject_globals():
     meta = (snap or {}).get("meta") or {}
     path = request.path
     canonical = SITE_URL + path
+    og_image_path = "/static/og-image.png"
+    og_image_base = (SITE_URL + og_image_path) if SITE_URL else og_image_path
     return {
         "SITE_NAME": SITE_NAME,
         "SITE_TAGLINE": SITE_TAGLINE,
         "SITE_URL": SITE_URL,
         "canonical_url": canonical,
-        "og_image_url": SITE_URL + "/static/og-image.png",
+        "og_image_url": og_image_base + "?v=20261224",
         "snap": snap,
         "meta": meta,
         "categories_nav": categories_list(snap) if snap else [],

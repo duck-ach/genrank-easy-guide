@@ -12,13 +12,14 @@
   <meta property="og:title" content="{{ page_title }}">
   <meta property="og:description" content="{{ page_description }}">
   <meta property="og:url" content="{{ canonical_url }}">
-  <meta property="og:image" content="{{ og_image_url }}">
+  {% set og_share_image = ((SITE_URL | default('', true)) ~ '/static/og-image.png') if (SITE_URL | default('', true)) else '/static/og-image.png' %}
+  <meta property="og:image" content="{{ og_share_image }}?v=20261224">
   <meta property="og:image:alt" content="{{ SITE_NAME }} — AI가 추천한 곳을 쉬운 말로 풀어 드려요">
   <meta property="og:locale" content="ko_KR">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{ page_title }}">
   <meta name="twitter:description" content="{{ page_description }}">
-  <meta name="twitter:image" content="{{ og_image_url }}">
+  <meta name="twitter:image" content="{{ og_share_image }}?v=20261224">
   <meta name="theme-color" content="#F8F9FA">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2315334E'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23FFFFFF' font-family='sans-serif' font-weight='bold'%3E%EC%86%90%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">

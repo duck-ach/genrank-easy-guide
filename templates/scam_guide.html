@@ -19,8 +19,17 @@
       <p class="lead">{{ s.one_line }}</p>
     </div>
     {% if s.image %}
-    <figure class="scam-illu">
-      <img src="{{ url_for('static', filename=s.image) }}" alt="{{ s.image_alt }}" width="1344" height="756">
+    <figure class="scam-illu comic-figure">
+      <img class="comic-illu" src="{{ url_for('static', filename=s.image) }}" alt="{{ s.image_alt }}" width="1024" height="1024">
+      {% if s.comic_captions %}
+      <figcaption>
+        <ol class="comic-captions">
+          {% for line in s.comic_captions %}
+          <li><span class="comic-num" aria-hidden="true">{{ ['①','②','③','④'][loop.index0] }}</span><span class="comic-text">{{ line }}</span></li>
+          {% endfor %}
+        </ol>
+      </figcaption>
+      {% endif %}
     </figure>
     {% endif %}
   </div>
