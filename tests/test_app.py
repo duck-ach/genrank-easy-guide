@@ -529,21 +529,51 @@ class TtsApiAndDesignTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)  # 같은 문장은 한 번만 합성
 
     def test_api_tts_returns_503_when_unavailable(self):
-        old = app_module._GTTS
+        old_g, old_e = app_module._GTTS, app_module._EDGE_TTS
         try:
             app_module._GTTS = None
+            app_module._EDGE_TTS = None
+            self.assertEqual(app_module.tts_engines(), [])
             r = self.client.post("/api/tts", json={"text": "안녕하세요"})
         finally:
-            app_module._GTTS = old
+            app_module._GTTS = old_g
+            app_module._EDGE_TTS = old_e
         self.assertEqual(r.status_code, 503)
         payload = json.loads(r.get_data(as_text=True))
         self.assertFalse(payload["ok"])
         self.assertIn("error", payload)
 
+    def test_tts_synthesize_falls_back_between_engines(self):
+        class BrokenEdge:
+            @staticmethod
+            def Communicate(*_a, **_k):
+                raise RuntimeError("edge down")
+
+        class BrokenGtts:
+            def __init__(self, *a, **k):
+                pass
+
+            def write_to_fp(self, _fp):
+                raise RuntimeError("gtts 429")
+
+        old_e, old_g = app_module._EDGE_TTS, app_module._GTTS
+        old_synth = app_module._tts_synthesize
+        try:
+            app_module._EDGE_TTS = BrokenEdge
+            app_module._GTTS = BrokenGtts
+            with self.assertRaises(RuntimeError) as cm:
+                old_synth("테스트")
+            self.assertIn("edge-tts", str(cm.exception))
+            self.assertIn("gTTS", str(cm.exception))
+        finally:
+            app_module._EDGE_TTS = old_e
+            app_module._GTTS = old_g
+
     def test_healthz_reports_tts_server(self):
         payload = json.loads(self.client.get("/healthz").get_data(as_text=True))
         self.assertIn("tts_server", payload)
         self.assertIsInstance(payload["tts_server"], bool)
+        self.assertIsInstance(payload["tts_engines"], list)
         self.assertEqual(payload["tts_max_chars"], app_module.TTS_MAX_CHARS)
 
     def test_robots_disallows_api(self):
@@ -580,6 +610,7 @@ class TtsApiAndDesignTests(unittest.TestCase):
     def test_requirements_include_gtts(self):
         req = (ROOT / "requirements.txt").read_text(encoding="utf-8").lower()
         self.assertIn("gtts", req)
+        self.assertIn("edge-tts", req)
         self.assertIn("flask", req)
         self.assertIn("gunicorn", req)
 

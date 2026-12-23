@@ -9,6 +9,7 @@ GenRank.com API v2에서 받아 둔 스냅샷(data/genrank-snapshot.json)과
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 import json
@@ -33,6 +34,11 @@ except Exception as _exc:  # pragma: no cover - 설치 환경에 따라 달라�
     _GTTS = None
     _GTTS_IMPORT_ERROR = str(_exc)
 
+try:  # 마이크로소프트 읽어 주기 음성(무료, 키 없음). Render 공유 IP에서 gTTS 429가 나와 보조로 둔다.
+    import edge_tts as _EDGE_TTS
+except Exception:  # pragma: no cover - 설치 환경에 따라 달라짐
+    _EDGE_TTS = None
+
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
 SNAPSHOT_PATH = DATA_DIR / "genrank-snapshot.json"
@@ -42,6 +48,7 @@ KST = timezone(timedelta(hours=9))
 
 TTS_MAX_CHARS = 400
 TTS_CACHE_MAX = 24
+EDGE_TTS_VOICE = "ko-KR-SunHiNeural"
 _TTS_CACHE: "OrderedDict[str, bytes]" = OrderedDict()
 _TTS_LOCK = threading.Lock()
 
@@ -673,13 +680,46 @@ def about():
 # ---------------------------------------------------------------------------
 # 서버 TTS 보조 경로 (아이폰 speechSynthesis가 무음으로 멈출 때 쓰는 오디오)
 # ---------------------------------------------------------------------------
+def tts_engines() -> list[str]:
+    engines = []
+    if _EDGE_TTS is not None:
+        engines.append("edge-tts")
+    if _GTTS is not None:
+        engines.append("gTTS")
+    return engines
+
+
+async def _edge_tts_audio(text: str) -> bytes:
+    comm = _EDGE_TTS.Communicate(text, EDGE_TTS_VOICE)
+    buf = bytearray()
+    async for chunk in comm.stream():
+        if isinstance(chunk, dict) and chunk.get("type") == "audio" and chunk.get("data"):
+            buf.extend(chunk["data"])
+    return bytes(buf)
+
+
 def _tts_synthesize(text: str) -> bytes:
     """한국어 텍스트를 MP3 바이트로 합성한다. (테스트에서 바꿔 끼울 수 있게 분리)"""
-    if _GTTS is None:
-        raise RuntimeError("gTTS를 쓸 수 없습니다.")
-    buf = io.BytesIO()
-    _GTTS(text=text, lang="ko").write_to_fp(buf)
-    return buf.getvalue()
+    errors = []
+    if _EDGE_TTS is not None:
+        try:
+            audio = asyncio.run(asyncio.wait_for(_edge_tts_audio(text), timeout=12))
+            if audio:
+                return audio
+            errors.append("edge-tts: 빈 응답")
+        except Exception as exc:  # 외부 음성 서비스 오류 → 다음 보조로 넘어간다
+            errors.append(f"edge-tts: {exc}")
+    if _GTTS is not None:
+        try:
+            buf = io.BytesIO()
+            _GTTS(text=text, lang="ko").write_to_fp(buf)
+            audio = buf.getvalue()
+            if audio:
+                return audio
+            errors.append("gTTS: 빈 응답")
+        except Exception as exc:
+            errors.append(f"gTTS: {exc}")
+    raise RuntimeError("; ".join(errors) or "사용할 수 있는 서버 TTS가 없습니다.")
 
 
 def _tts_json(message: str, status: int) -> Response:
@@ -701,7 +741,7 @@ def api_tts():
         return _tts_json("읽을 내용이 없어요.", 400)
     if len(text) > TTS_MAX_CHARS:
         return _tts_json(f"한 번에 {TTS_MAX_CHARS}자까지 읽을 수 있어요.", 413)
-    if _GTTS is None:
+    if not tts_engines():
         return _tts_json("지금은 서버 소리 읽기를 쓸 수 없어요.", 503)
 
     key = hashlib.sha1(text.encode("utf-8")).hexdigest()
@@ -740,7 +780,8 @@ def healthz():
         "questions": len((snap or {}).get("questions") or {}),
         "scam_news": len(load_scam_news().get("items") or []),
         "scam_news_updated_at": load_scam_news().get("updated_at"),
-        "tts_server": _GTTS is not None,
+        "tts_server": bool(tts_engines()),
+        "tts_engines": tts_engines(),
         "tts_max_chars": TTS_MAX_CHARS,
     }
     return Response(json.dumps(payload, ensure_ascii=False), mimetype="application/json",
