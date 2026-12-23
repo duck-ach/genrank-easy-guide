@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: genrank-easy-guide
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.0"
+      - key: GENRANK_API_KEY
+        sync: false
+      - key: SITE_URL
+        sync: false

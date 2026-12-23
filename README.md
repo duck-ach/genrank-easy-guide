@@ -2,6 +2,13 @@
 
 > **“AI가 추천한 은행·통신·보험·병원, 어려운 말은 쉽게 풀고 사기 주의까지 알려드려요.”**
 
+### 🚀 바로 배포하기 · 🌐 실제 서비스 주소
+
+- **🌐 실제 서비스 주소 (배포 후 확정)**: **`배포 완료 후 이 자리에 확정 URL을 적습니다`** — 배포가 끝나면 이 줄을 `https://<배포주소>`로 바꿔 주세요.
+- **Render 원클릭 배포 (Blueprint)**: <a href="https://render.com/deploy?repo=https://github.com/duck-ach/genrank-easy-guide"><img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render" height="40"></a>
+  - 링크: <https://render.com/deploy?repo=https://github.com/duck-ach/genrank-easy-guide>
+  - 버튼을 누르면 이 저장소의 `render.yaml`을 읽어 무료 Web Service `genrank-easy-guide`를 만듭니다. 배포 화면에서 `GENRANK_API_KEY`(GenRank.com API v2 키)와 `SITE_URL`(배포 주소)만 입력하면 바로 올라갑니다.
+
 **GenRank 개발·영상 공모전 2027 — 개발 트랙 출품작 (참가번호 0568)**
 
 - **Python 3.10+ · Flask 3.1 · Jinja2 서버 사이드 렌더링(SSR)** — 외부 프레임워크·외부 LLM 없음
@@ -307,8 +314,11 @@ genrank-contest-app/
 ├── tests/test_app.py         # unittest 43개 (첫 화면·최신 뉴스·접근성 바·전화번호 검증·키 노출 검사 등)
 ├── preview*.png              # 미리보기 스크린샷
 ├── preview-*.gif             # 움직이는 미리보기 GIF (접근성 모드 전환 · 화면 이동)
+├── render.yaml               # Render Blueprint (무료 Web Service · Python 3.12.0 · GENRANK_API_KEY·SITE_URL는 sync: false)
 ├── Procfile                  # web: gunicorn app:app --bind 0.0.0.0:$PORT
 ├── requirements.txt          # Flask==3.1.3, gunicorn==23.0.0
+├── .github/workflows/
+│   └── update-scam-news.yml  # 매일 오전 8시(KST) 뉴스 자동 수집 → data/scam-news.json 커밋·푸시
 ├── .env.example / .gitignore
 └── README.md
 ```
@@ -377,6 +387,10 @@ OK
    - `GENRANK_API_KEY` = 발급받은 GenRank.com API v2 키 — **저장소가 아니라 호스팅의 비밀 값으로만** 넣습니다.
    - `SITE_URL` = `https://<배포주소>` — canonical·`og:url`·`sitemap.xml`이 이 주소로 나갑니다.
 5. 배포 후 `https://<배포주소>/healthz`로 상태를 확인하고, `og:image`·`sitemap.xml`이 공개 주소로 나오는지 봅니다.
+
+> **원클릭 배포(Blueprint)**: 저장소의 [`render.yaml`](render.yaml)을 이용하면 위 2~4번을 자동으로 채웁니다. [Render 원클릭 배포](https://render.com/deploy?repo=https://github.com/duck-ach/genrank-easy-guide)를 누르고 `GENRANK_API_KEY`·`SITE_URL`만 입력하세요.
+
+> **매일 오전 8시(KST) GitHub Actions 자동 뉴스 수집 → Render 자동 배포**: [`.github/workflows/update-scam-news.yml`](.github/workflows/update-scam-news.yml)이 매일 한국시간 오전 8:00(`cron: "0 23 * * *"`, UTC 23:00)에 `python scripts/fetch_scam_news.py`를 실행해 `data/scam-news.json`을 갱신합니다. 바뀐 내용이 있으면 `github-actions[bot]`이 자동으로 커밋·푸시하고, Render는 `main` 브랜치의 새 커밋을 감지해 자동으로 다시 배포하므로 첫 화면의 ‘오늘 꼭 조심하세요’가 매일 아침 새 소식으로 바뀝니다. GitHub **Actions** 탭의 **Update scam news → Run workflow**로 지금 바로 실행할 수도 있습니다.
 
 > **주간 갱신**: 새 측정 주가 나오면 `python3 scripts/fetch_genrank.py --force`로 스냅샷을 갱신해 커밋하거나, 배포 환경에서 주 1회 실행하도록 스케줄을 걸어 두면 됩니다. 자료가 14일을 넘기거나 최근 수집이 실패하면 화면이 배너로 알려 줍니다.
 
