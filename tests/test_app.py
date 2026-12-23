@@ -310,6 +310,23 @@ class IllustrationAndNewsImageTests(unittest.TestCase):
             # PNG IHDR 색상 유형 바이트(25번째 바이트): 3 = indexed-color palette (256색 이하)
             self.assertEqual(data[25], 3, name)
 
+    def test_news_cards_exist_linked_and_are_256_color_palette_png(self):
+        data = json.loads((ROOT / "data" / "scam-news.json").read_text(encoding="utf-8"))
+        html = self.client.get("/").get_data(as_text=True)
+        for idx, it in enumerate(data["items"]):
+            src = f"/static/img/news-{it['id']}.png"
+            self.assertEqual(it.get("image"), src, it["id"])
+            self.assertTrue((it.get("image_alt") or "").strip(), it["id"])
+            p = ROOT / src.lstrip("/")
+            self.assertTrue(p.is_file(), src)
+            raw = p.read_bytes()
+            self.assertGreater(len(raw), 10_000, src)
+            self.assertEqual(raw[:8], b"\x89PNG\r\n\x1a\n", src)
+            self.assertEqual(raw[25], 3, src)
+            # 첫 화면에는 대표 1건 + 카드 3건(앞 4건) 이미지가 실린다.
+            if idx < 4:
+                self.assertIn(src, html)
+
     def test_illustrations_are_placed_on_pages(self):
         home = self.client.get("/").get_data(as_text=True)
         scam = self.client.get("/scam-guide").get_data(as_text=True)
@@ -319,9 +336,8 @@ class IllustrationAndNewsImageTests(unittest.TestCase):
         for name in ["comic-fake-ad.png", "comic-sms-link.png", "comic-voice.png"]:
             self.assertIn(f"/static/img/{name}", home)
             self.assertIn(f"/static/img/{name}", scam)
-        # 뉴스 카드: 모던 플랫 그림(kind별 기본값) + 메인 안내 그림
-        for name in ["scam-fake-ad.png", "scam-sms-link.png", "scam-voice.png", "guide-hero.png"]:
-            self.assertIn(name, home)
+        # 뉴스 카드: 뉴스마다 개별 카드 이미지(위 테스트에서 확인) + 메인 안내 그림
+        self.assertIn("/static/img/guide-hero.png", home)
         self.assertIn("/static/img/guide-hero.png", question)
         self.assertIn("/static/img/guide-hero.png", category)
 

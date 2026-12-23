@@ -43,7 +43,7 @@
     </p>
     <h3 id="news-title-{{ n.id }}">{{ n.title }}</h3>
     <p class="news-summary">{{ n.summary }}</p>
-    {% if n.image %}<img class="news-illu" src="{{ n.image }}" alt="{{ n.image_alt }}" width="1344" height="756">{% endif %}
+    {% if n.image %}<img class="news-illu" src="{{ n.image }}" alt="{{ n.image_alt }}" width="1200" height="900">{% endif %}
     <div class="news-actions">
       <h4>이렇게 하세요 (3가지)</h4>
       <ol class="check-list big">
@@ -58,7 +58,7 @@
   <div class="news-grid">
     {% for n in scam_news.rest %}
     <article class="card news-card" aria-labelledby="news-title-{{ n.id }}">
-      {% if n.image %}<img class="news-illu" src="{{ n.image }}" alt="{{ n.image_alt }}" width="1344" height="756">{% endif %}
+      {% if n.image %}<img class="news-illu" src="{{ n.image }}" alt="{{ n.image_alt }}" width="1200" height="900">{% endif %}
       <p class="news-meta">
         <span class="chip chip-warn">{{ n.kind }}</span>
         <time class="news-date" datetime="{{ n.date }}">{{ n.date_label }}</time>
