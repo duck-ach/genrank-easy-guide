@@ -281,6 +281,9 @@ html[data-font="xlarge"] .font-sample { display: none; }
 .a11y-tts::before { content: "▶"; font-size: .75em; flex: 0 0 auto; }
 .a11y-tts[aria-pressed="true"] { background: var(--danger); color: #fff; border-color: var(--danger); }
 .a11y-tts[aria-pressed="true"]::before { content: "■"; }
+/* 버튼 글자에 이미 🔊/■ 표시가 들어가는 ‘준비 중·멈추기’ 상태에서는 CSS 아이콘을 겹치지 않게 뺀다 */
+.a11y-tts.tts-preparing::before,
+.a11y-tts.tts-playing::before { content: none; }
 
 /* ── 카드 · 버튼 · 공통 글쓰기 ───────────────────────────── */
 .btn {
@@ -380,6 +383,37 @@ html[data-font="xlarge"] .font-sample { display: none; }
 .scam-card h3 a:hover { color: var(--danger); text-decoration: underline; }
 .scam-card .btn { margin-top: auto; align-self: flex-start; }
 .scam-guide-link { margin-top: .9rem; }
+
+/* ── 안내 일러스트 (AI 생성 · 글자 없는 플랫 그림) ─────────── */
+.guide-hero-illu { margin: 0 auto var(--gap); max-width: 32rem; }
+.guide-hero-illu img,
+.page-illu img {
+  display: block; width: 100%; height: auto;
+  border: var(--border-w) solid var(--line); border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--shadow-sm);
+}
+.news-illu,
+.card-illu,
+.scam-illu img {
+  display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface); margin: 0 0 .55rem;
+}
+.news-lead .news-illu { max-width: 34rem; margin-left: auto; margin-right: auto; }
+.news-card .news-illu { margin-bottom: .45rem; }
+.scam-detail-head {
+  display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: var(--gap); align-items: center; margin-bottom: .4rem;
+}
+.scam-detail-copy .lead { margin-bottom: 0; }
+.scam-illu { margin: 0; min-width: 0; }
+.scam-illu img { margin: 0; }
+.page-head-with-illu {
+  display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: var(--gap); align-items: center;
+}
+.page-head-copy { min-width: 0; }
+.page-illu { margin: 0; min-width: 0; }
 
 /* 첫 화면: AI 추천 쉬운 말 확인 — 핵심 3개 버튼 */
 .quick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: var(--gap); margin: .6rem 0 1rem; }
@@ -581,6 +615,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 @media (max-width: 860px) {
   .two-col { grid-template-columns: 1fr; }
   .scam-grid-2 { grid-template-columns: 1fr; }
+  .scam-detail-head,
+  .page-head-with-illu { grid-template-columns: 1fr; }
   .rank-change { margin-left: 0; width: 100%; }
   .nav-search { margin-left: 0; width: 100%; }
   .nav-search input { flex: 1; }

@@ -4,14 +4,19 @@
   <a href="/">홈</a> <span aria-hidden="true">›</span> <span>{{ cat.group_label }}</span> <span aria-hidden="true">›</span> <strong aria-current="page">{{ cat.easy_name }}</strong>
 </nav>
 
-<header class="page-head">
-  <p class="eyebrow">{{ cat.group_label }} · GenRank.com 카테고리 “{{ cat.name_ko }}”</p>
-  <h1>{{ cat.easy_name }}</h1>
-  <p class="lead">{{ cat.easy_desc }}</p>
-  <p class="source-line">
-    측정 주 <strong>{{ cat.week_start }}</strong> · 출처: <a href="{{ cat.source_url }}" target="_blank" rel="noopener">GenRank.com {{ cat.name_ko }} 순위</a>
-    · 방법론 v{{ cat.methodology_version }} · 브랜드 {{ cat.total_brands }}개 중 상위 {{ cat.rankings|length }}개 표시
-  </p>
+<header class="page-head page-head-with-illu">
+  <div class="page-head-copy">
+    <p class="eyebrow">{{ cat.group_label }} · GenRank.com 카테고리 “{{ cat.name_ko }}”</p>
+    <h1>{{ cat.easy_name }}</h1>
+    <p class="lead">{{ cat.easy_desc }}</p>
+    <p class="source-line">
+      측정 주 <strong>{{ cat.week_start }}</strong> · 출처: <a href="{{ cat.source_url }}" target="_blank" rel="noopener">GenRank.com {{ cat.name_ko }} 순위</a>
+      · 방법론 v{{ cat.methodology_version }} · 브랜드 {{ cat.total_brands }}개 중 상위 {{ cat.rankings|length }}개 표시
+    </p>
+  </div>
+  <figure class="page-illu">
+    <img src="{{ url_for('static', filename='img/guide-hero.png') }}" alt="손주가 어르신에게 큰 스마트폰 화면으로 이해하기 쉽게 설명해 드리는 그림" width="1344" height="756">
+  </figure>
 </header>
 
 <div class="two-col">

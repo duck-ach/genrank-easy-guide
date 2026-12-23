@@ -14,7 +14,8 @@
 - **Python 3.10+ · Flask 3.1 · Jinja2 서버 사이드 렌더링(SSR)** — 외부 프레임워크·외부 LLM 없음
 - **GenRank.com API v2** — 측정 주 2026-12-20, 방법론 v7.2 (11개 분야 · 72개 질문 · 814개 브랜드)
 - **접근성** — 고대비 모드 · 글자 크기 3단계 · 소리 듣기(청크 Web Speech + 서버 TTS 보조) · 스크린리더용 ARIA · 화면 어디에도 접히는 토글 없음
-- **테스트** — `python3 -m unittest discover -s tests` 52개 통과 (API 키 노출 검사 · 서버 TTS 검사 포함)
+- **안내 일러스트** — AI가 만든 글자 없는 플랫 일러스트 4종(`static/img/guide-hero.png`, `scam-fake-ad.png`, `scam-sms-link.png`, `scam-voice.png`)을 첫 화면·사기 주의보·질문·분야 화면과 뉴스 카드에 깔끔하게 배치
+- **테스트** — `python3 -m unittest discover -s tests` 57개 통과 (API 키 노출 검사 · 서버 TTS 검사 · 일러스트 파일 검사 포함)
 
 ---
 
@@ -49,7 +50,7 @@
 - **접근성**: 고대비 모드 · 글자 크기 3단계 · Web Speech API 청크 소리 듣기 + 서버 TTS(edge-tts·gTTS) 보조 · 스크린리더용 ARIA · 토글 없는 펼침 화면
 - **지식 데이터**: 쉬운 말 사전 46개 · AI 사기 유형 3가지 · 서비스 77곳(그중 75곳 공식 전화번호 검증) · 분야별 주의 사항 11개 · 질문별 메모 8개
 - **실행·배포**: `python3 app.py` 로컬 실행 / `Procfile` + `gunicorn` 으로 Render·Railway·Cloud Run 배포
-- **테스트**: `python3 -m unittest discover -s tests` — 52개 통과 (API 키 노출 검사 · 토글 없음 · 번호 중복 없음 · 서버 TTS 검사 포함)
+- **테스트**: `python3 -m unittest discover -s tests` — 57개 통과 (API 키 노출 검사 · 토글 없음 · 번호 중복 없음 · 서버 TTS 검사 · 일러스트 파일 검사 포함)
 
 ### 미리보기 이미지
 
@@ -154,7 +155,10 @@ AI로 만든 가짜 의사·연예인 사진·영상 광고, 지인 목소리를
 - **100자 안팎 문장 청크 순차 재생** — 긴 본문을 한 번에 `speak()`에 넣지 않고 문장·구두점 단위(최대 90자)로 나눠 하나씩 이어 읽습니다. `cancel()` 직후 바로 `speak()` 하면 iOS에서 씹히는 문제를 막으려고, 다시 시작할 때는 **150ms 쉬었다가** 말합니다.
 - **한국어 목소리 우선 선택** — `voiceschanged`까지 챙겨 `ko-KR` 목소리(Yuna 등)를 점수로 골라 쓰고, 없으면 `lang="ko-KR"` 기본 목소리로 폴백합니다.
 - **버튼이 ‘읽기 멈추기’ 상태에 갇히지 않음** — 모든 문장에 `onstart`·`onend`·`onerror`를 달고, 시작 감시(2.4초)·멈춤 감시 타이머로 무음·오류를 감지해 버튼을 되돌립니다.
-- **서버 TTS 보조** — Web Speech API가 없거나 시작하지 못하면 `POST /api/tts`로 같은 청크를 받아 `<audio>`로 이어 읽습니다. `edge-tts==7.4.2`(마이크로소프트 읽어 주기 음성, 키 없음)를 먼저, `gTTS==2.5.4`를 다음 보조로 시도합니다 — Render 공유 IP에서 gTTS가 `429 Too Many Requests`를 돌려준 사례가 있어 edge-tts를 1순위로 두었고, 같은 문장은 메모리에 캐시합니다(한 번에 최대 400자).
+- **iOS·모바일은 클릭 순간 바로 재생** — 아이폰·아이패드·모바일은 `speechSynthesis`의 2.4초 무음 대기를 건너뛰고, 클릭 이벤트 핸들러 안에서 **동기적으로** `sharedAudio.src = '/api/tts?text=' + encodeURIComponent(첫 청크)`를 넣고 `sharedAudio.play()`를 호출합니다. User Gesture가 유지되어 iOS Safari·인앱 웹뷰·무음 스위치에서도 미디어 볼륨으로 바로 소리가 납니다. 다음 청크는 `onended`에서 같은 `sharedAudio`로 이어 재생합니다.
+- **데스크톱은 Web Speech 먼저 + 즉시 unlock** — 데스크톱에서는 `speechSynthesis`를 먼저 쓰되, 클릭 순간 0.05초 무음 WAV로 `sharedAudio`를 1회 unlock해 두어 무음·오류 시 서버 TTS 폴백이 절대 막히지 않게 합니다.
+- **버튼 상태** — 재생 시작 전에는 **“🔊 소리 준비 중...”**, 실제 `playing` 이벤트가 뜬 뒤 **“■ 소리 멈추기”**로 바꾸고, 실패하면 토스트 안내와 함께 즉시 원래 버튼으로 돌아갑니다.
+- **서버 TTS 보조** — `GET /api/tts?text=...`(및 `POST /api/tts`)로 같은 청크를 `audio/mpeg`로 받아 읽습니다. GET은 `Cache-Control: public, max-age=86400`과 byte-range(206)를 지원해 iOS `<audio>`가 바로 재생합니다. `edge-tts==7.4.2`(마이크로소프트 읽어 주기 음성, 키 없음)를 먼저, `gTTS==2.5.4`를 다음 보조로 시도합니다 — Render 공유 IP에서 gTTS가 `429 Too Many Requests`를 돌려준 사례가 있어 edge-tts를 1순위로 두었고, 같은 문장은 메모리에 캐시합니다(한 번에 최대 400자).
 - **명확한 안내 토스트** — 서버 TTS까지 실패하면 화면 아래 토스트로 **“소리가 나지 않으면 휴대폰 무음 모드를 끄거나, 사파리(Safari) 브라우저에서 다시 열어 주세요.”**라고 알려 줍니다. 아이폰은 무음 스위치를 켜면 소리 읽기가 들리지 않으니 이 안내가 중요합니다.
 - **확인 방법** — `python3 -m unittest discover -s tests`의 `TtsApiAndDesignTests`(빈 글자·400자 초과·캐시·엔진 폴백·미설치 503·healthz 표시·스크립트 점검)와 Playwright 모의 검사(정상 청크 재생·무음 시 서버 TTS 폴백·503 시 토스트·버튼 복귀)로 확인했습니다.
 
@@ -162,6 +166,7 @@ AI로 만든 가짜 의사·연예인 사진·영상 광고, 지인 목소리를
 
 - **실제 뉴스 7건**을 매일 기준으로 정렬해 보여 줍니다. 맨 앞 대표 카드 + 카드 3장, 나머지 3건은 ‘그 밖의 최근 소식’ 목록으로 이어서 표시합니다.
 - 카드마다 **유형 배지**(개인정보유출 / 보이스피싱 / 스미싱), **발생일**(`2026.12.23 · 오늘`), **한 줄 요약**, **‘이렇게 하세요 (3가지)’**, **출처 기사 제목·원문 링크**가 들어갑니다.
+- 카드 그림은 뉴스 항목의 `image` 필드(예: `/static/img/news-...png`)가 있으면 그 그림을 쓰고, 없으면 유형(`kind`)에 맞는 기본 사기 예방 일러스트(스미싱 → `scam-sms-link.png`, 보이스피싱 → `scam-voice.png`, 개인정보유출 → `scam-fake-ad.png`)를 보여 줍니다. 매일 아침 스케줄이 새 뉴스에 맞는 일러스트를 생성해 `data/scam-news.json`의 `items[].image`에 넣을 수 있도록 준비되어 있습니다.
 - 화면 위에 `실제로 있었던 최근 소식 · 2026.12.23 확인`처럼 **기준 날짜를 밝혀** 오래된 정보를 최신으로 착각하지 않게 합니다.
 - 자료 파일: `data/scam-news.json` · 갱신 스크립트: `scripts/fetch_scam_news.py` (`--dry-run` 미리 보기, `--offline` 현재 파일 점검)
 
@@ -207,7 +212,7 @@ GenRank.com의 **AI 6곳 추천 결과**를 그대로 가져오되, 어려운 �
 - `/search?q=` **검색** — 질문·분야·서비스 검색. **빈 결과**일 때는 다른 질문을 권하는 안내 카드
 - `/about` **자료 안내** — 쓴 API 경로, 측정 주, 방법론 버전, 출처 표기, 한계, 상태 안내
 - `/robots.txt` · `/sitemap.xml` · `/healthz` — 검색엔진 색인용, JSON 상태 점검(`/api/`는 색인 제외)
-- `POST /api/tts` — 서버 TTS 보조(edge-tts → gTTS). `{"text": "..."}`(최대 400자)를 받아 `audio/mpeg`로 돌려줌. 쓸 수 있는 엔진이 없거나 외부 요청이 실패하면 503 JSON을 돌려주고 브라우저는 안내 토스트를 띄웁니다
+- `GET /api/tts?text=...` · `POST /api/tts` — 서버 TTS 보조(edge-tts → gTTS). 최대 400자(400자 초과 413)를 받아 `audio/mpeg`로 돌려줌. GET은 `Cache-Control: public, max-age=86400`과 byte-range(206)를 지원하고, POST는 `{"text": "..."}` JSON을 받습니다. 쓸 수 있는 엔진이 없거나 외부 요청이 실패하면 503 JSON을 돌려주고 브라우저는 안내 토스트를 띄웁니다
 
 ### ⑤ 검색 노출(SSR) · 장애와 지연 대비
 
@@ -322,9 +327,10 @@ genrank-contest-app/
 ├── templates/                # base, index, category, question, brand, scam_guide, glossary, search, about, error, partials
 ├── static/
 │   ├── styles.css            # 디자인 토큰(색·간격·48px 터치) · 글자 크기 3단계 · 고대비 모드 · 모바일 4칸 메뉴
-│   ├── app.js                # 소리 듣기(청크 Web Speech + /api/tts 폴백 + 토스트)·복사·느린 응답 안내·용어 거르기
+│   ├── app.js                # 소리 듣기(청크 Web Speech + GET /api/tts 즉시 재생 + 토스트)·복사·느린 응답 안내·용어 거르기
+│   ├── img/                  # AI 생성 일러스트 4종 (guide-hero · scam-fake-ad · scam-sms-link · scam-voice)
 │   └── og-image.png          # 공유 미리보기 이미지 (1200×630)
-├── tests/test_app.py         # unittest 52개 (첫 화면·최신 뉴스·접근성 바·전화번호 검증·서버 TTS·디자인 토큰·키 노출 검사 등)
+├── tests/test_app.py         # unittest 57개 (첫 화면·최신 뉴스·접근성 바·전화번호 검증·서버 TTS·일러스트·디자인 토큰·키 노출 검사 등)
 ├── preview*.png              # 미리보기 스크린샷
 ├── preview-*.gif             # 움직이는 미리보기 GIF (접근성 모드 전환 · 화면 이동)
 ├── render.yaml               # Render Blueprint (무료 Web Service · Python 3.12.0 · GENRANK_API_KEY·SITE_URL는 sync: false)
@@ -358,7 +364,7 @@ python3 scripts/fetch_genrank.py --force   # 새 주간 자료로 강제 갱신
 python3 app.py
 #   PORT=8080 HOST=0.0.0.0 python3 app.py 처럼 바꿀 수 있습니다.
 
-# 5) 테스트 (52개)
+# 5) 테스트 (57개)
 python3 -m unittest discover -s tests -v
 
 # 6) (선택) 미리보기 스크린샷·GIF 다시 만들기 (390px 가로 넘침 0px도 함께 확인)
@@ -376,18 +382,18 @@ python3 scripts/screenshot_preview.py
 - `HOST`, `PORT` (선택) — Flask 바인딩 주소·포트 (기본 `127.0.0.1:5000`)
 - `GENRANK_MIN_INTERVAL` (선택) — API 호출 최소 간격(초). 기본 2.2초(분당 30회 한도 보호)
 
-### 테스트 — 52개 통과
+### 테스트 — 57개 통과
 
 ```bash
 $ python3 -m unittest discover -s tests
-....................................................
+.........................................................
 ----------------------------------------------------------------------
-Ran 52 tests in 2.3s
+Ran 57 tests in 2.0s
 
 OK
 ```
 
-검사 범위: 첫 화면 구성과 접근성 바 순서 · 최신 사기 뉴스 로더와 상대 날짜 표기 · 분야 11개·질문 72개·브랜드 814개 화면 렌더 · 질문 화면의 `tel:` 링크와 출처 링크 · 사기 주의보 3유형과 확인 전화 · **접힌 토글 없음** · **전화번호 중복 출력 없음** · 검색·빈 결과·용어사전·자료 안내 · `robots.txt`/`sitemap.xml`/`healthz` · 느린 응답 시연(`?slow=1`) · 스냅샷 메타(측정 주·방법론) · 전화번호 검증 형식 · **API 키 노출 검사** · 마크다운 정리와 용어 바꾸기·조사 보정 · **서버 TTS 검증(빈 글자 400·400자 초과 413·캐시·엔진 폴백·미설치 503·healthz 표시)** · **디자인 토큰·모바일 4칸 메뉴·3등분 글자 크기 버튼 규칙** · **아이폰 TTS 스크립트 점검**.
+검사 범위: 첫 화면 구성과 접근성 바 순서 · 최신 사기 뉴스 로더와 상대 날짜 표기 · 분야 11개·질문 72개·브랜드 814개 화면 렌더 · 질문 화면의 `tel:` 링크와 출처 링크 · 사기 주의보 3유형과 확인 전화 · **접힌 토글 없음** · **전화번호 중복 출력 없음** · 검색·빈 결과·용어사전·자료 안내 · `robots.txt`/`sitemap.xml`/`healthz` · 느린 응답 시연(`?slow=1`) · 스냅샷 메타(측정 주·방법론) · 전화번호 검증 형식 · **API 키 노출 검사** · 마크다운 정리와 용어 바꾸기·조사 보정 · **서버 TTS 검증(빈 글자 400·400자 초과 413·캐시·엔진 폴백·미설치 503·healthz 표시)** · **디자인 토큰·모바일 4칸 메뉴·3등분 글자 크기 버튼 규칙** · **아이폰 TTS 스크립트 점검** · **일러스트 4종 파일·배치 검사** · **뉴스 카드 이미지(직접 지정/유형별 기본값) 검사**.
 
 ### 배포 — Render / Railway (Flask 동적 앱)
 

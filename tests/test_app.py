@@ -9,6 +9,7 @@ import re
 import sys
 import unittest
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -279,6 +280,84 @@ class PageTests(unittest.TestCase):
         self.assertIn("응답이 조금 늦었어요", r.get_data(as_text=True))
 
 
+class IllustrationAndNewsImageTests(unittest.TestCase):
+    """이해를 돕는 AI 일러스트 4종과 뉴스 카드 이미지(직접 지정 또는 kind별 기본값)."""
+
+    @classmethod
+    def setUpClass(cls):
+        app_module.app.testing = True
+        cls.client = app_module.app.test_client()
+
+    def test_guide_illustrations_exist_and_are_served(self):
+        for name in ["guide-hero.png", "scam-fake-ad.png", "scam-sms-link.png", "scam-voice.png"]:
+            p = ROOT / "static" / "img" / name
+            self.assertTrue(p.is_file(), name)
+            data = p.read_bytes()
+            self.assertGreater(len(data), 10_000, name)
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n", name)
+            r = self.client.get(f"/static/img/{name}")
+            try:
+                self.assertEqual(r.status_code, 200, name)
+                self.assertEqual(r.mimetype, "image/png", name)
+            finally:
+                r.close()
+
+    def test_illustrations_are_placed_on_pages(self):
+        home = self.client.get("/").get_data(as_text=True)
+        scam = self.client.get("/scam-guide").get_data(as_text=True)
+        question = self.client.get("/question/telecom-best-general-5").get_data(as_text=True)
+        category = self.client.get("/category/services-financial-banks").get_data(as_text=True)
+        for name in ["scam-fake-ad.png", "scam-sms-link.png", "scam-voice.png", "guide-hero.png"]:
+            self.assertIn(name, home)
+        for name in ["scam-fake-ad.png", "scam-sms-link.png", "scam-voice.png"]:
+            self.assertIn(f"/static/img/{name}", scam)
+        self.assertIn("/static/img/guide-hero.png", question)
+        self.assertIn("/static/img/guide-hero.png", category)
+
+    def test_news_kind_fallback_images(self):
+        self.assertEqual(app_module.news_image_fields({"kind": "스미싱"})[0], "/static/img/scam-sms-link.png")
+        self.assertEqual(app_module.news_image_fields({"kind": "보이스피싱"})[0], "/static/img/scam-voice.png")
+        self.assertEqual(app_module.news_image_fields({"kind": "개인정보유출"})[0], "/static/img/scam-fake-ad.png")
+        self.assertEqual(app_module.news_image_fields({"kind": "기타"})[0], "/static/img/scam-fake-ad.png")
+        self.assertEqual(app_module.news_image_fields({"kind": "스미싱", "image": "news-x.png"})[0], "/static/news-x.png")
+        self.assertEqual(app_module.news_image_fields({"kind": "스미싱", "image": "/static/img/news-x.png"})[0], "/static/img/news-x.png")
+
+    def test_news_item_custom_image_or_kind_fallback(self):
+        old_path = app_module.SCAM_NEWS_PATH
+        tmp = ROOT / "data" / "_tmp_news_image_test.json"
+        sample = {
+            "updated_at": "2026-12-23",
+            "items": [
+                {"id": "custom", "title": "새 뉴스", "kind": "스미싱", "date": "2026-12-23",
+                 "summary": "요약", "actions": ["하나", "둘", "셋"],
+                 "image": "/static/img/news-2026-12-23.png", "image_alt": "새 뉴스에 맞춘 그림",
+                 "source": {"outlet": "연합뉴스", "title": "t", "url": "https://example.com/1", "published": "2026-12-23"}},
+                {"id": "fallback", "title": "기본 그림 뉴스", "kind": "보이스피싱", "date": "2026-12-22",
+                 "summary": "요약", "actions": ["하나", "둘", "셋"],
+                 "source": {"outlet": "연합뉴스", "title": "t", "url": "https://example.com/2", "published": "2026-12-22"}},
+            ],
+        }
+        try:
+            tmp.write_text(json.dumps(sample, ensure_ascii=False), encoding="utf-8")
+            app_module.SCAM_NEWS_PATH = tmp
+            app_module._scam_news_cache.update({"mtime": None, "data": None})
+            view = app_module.scam_news_view()
+            self.assertEqual(view["lead"]["image"], "/static/img/news-2026-12-23.png")
+            self.assertEqual(view["lead"]["image_alt"], "새 뉴스에 맞춘 그림")
+            self.assertEqual(view["rest"][0]["image"], "/static/img/scam-voice.png")
+            html = self.client.get("/").get_data(as_text=True)
+            self.assertIn("/static/img/news-2026-12-23.png", html)
+            self.assertIn("새 뉴스에 맞춘 그림", html)
+            self.assertIn("/static/img/scam-voice.png", html)
+        finally:
+            app_module.SCAM_NEWS_PATH = old_path
+            app_module._scam_news_cache.update({"mtime": None, "data": None})
+            try:
+                tmp.unlink()
+            except FileNotFoundError:
+                pass
+
+
 class DataTests(unittest.TestCase):
     def test_scam_news_file(self):
         data = json.loads((ROOT / "data" / "scam-news.json").read_text(encoding="utf-8"))
@@ -495,7 +574,15 @@ class TtsApiAndDesignTests(unittest.TestCase):
         cls.client = app_module.app.test_client()
 
     def test_api_tts_rejects_empty_and_long_text(self):
-        self.assertEqual(self.client.get("/api/tts").status_code, 405)
+        # GET /api/tts?text=... 도 지원한다. 글자가 없으면 400 JSON.
+        r = self.client.get("/api/tts")
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(json.loads(r.get_data(as_text=True))["ok"])
+        r = self.client.get("/api/tts?text=" + quote("   "))
+        self.assertEqual(r.status_code, 400)
+        r = self.client.get("/api/tts?text=" + quote("가" * (app_module.TTS_MAX_CHARS + 1)))
+        self.assertEqual(r.status_code, 413)
+        self.assertFalse(json.loads(r.get_data(as_text=True))["ok"])
         r = self.client.post("/api/tts", json={"text": "   "})
         self.assertEqual(r.status_code, 400)
         self.assertFalse(json.loads(r.get_data(as_text=True))["ok"])
@@ -528,6 +615,35 @@ class TtsApiAndDesignTests(unittest.TestCase):
         self.assertEqual(r2.data, b"ID3fake-mp3")
         self.assertEqual(len(calls), 1)  # 같은 문장은 한 번만 합성
 
+    def test_api_tts_get_synthesizes_audio_caches_and_supports_range(self):
+        calls = []
+        old = app_module._tts_synthesize
+        text = "아이폰에서도 클릭하자마자 소리가 나요."
+        key = __import__("hashlib").sha1(text.encode("utf-8")).hexdigest()
+        with app_module._TTS_LOCK:
+            app_module._TTS_CACHE.pop(key, None)
+        try:
+            app_module._tts_synthesize = lambda t: (calls.append(t), b"ID3fake-mp3-get")[1]
+            r1 = self.client.get("/api/tts?text=" + quote(text))
+            r2 = self.client.get("/api/tts?text=" + quote("  " + text + "  "))
+            r3 = self.client.get("/api/tts?text=" + quote(text), headers={"Range": "bytes=0-3"})
+        finally:
+            app_module._tts_synthesize = old
+            with app_module._TTS_LOCK:
+                app_module._TTS_CACHE.pop(key, None)
+        self.assertEqual(r1.status_code, 200)
+        self.assertEqual(r1.mimetype, "audio/mpeg")
+        self.assertEqual(r1.data, b"ID3fake-mp3-get")
+        self.assertEqual(r1.headers.get("Cache-Control"), "public, max-age=86400")
+        self.assertEqual(r1.headers.get("Accept-Ranges"), "bytes")
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2.data, b"ID3fake-mp3-get")
+        self.assertEqual(len(calls), 1)  # 같은 문장은 GET도 한 번만 합성
+        # iOS Safari가 먼저 보내는 Range(bytes=0-1) 요청에 206으로 답한다
+        self.assertEqual(r3.status_code, 206)
+        self.assertEqual(r3.data, b"ID3f")
+        self.assertEqual(r3.headers.get("Content-Range"), "bytes 0-3/15")
+
     def test_api_tts_returns_503_when_unavailable(self):
         old_g, old_e = app_module._GTTS, app_module._EDGE_TTS
         try:
@@ -535,6 +651,7 @@ class TtsApiAndDesignTests(unittest.TestCase):
             app_module._EDGE_TTS = None
             self.assertEqual(app_module.tts_engines(), [])
             r = self.client.post("/api/tts", json={"text": "안녕하세요"})
+            r_get = self.client.get("/api/tts?text=" + quote("안녕하세요"))
         finally:
             app_module._GTTS = old_g
             app_module._EDGE_TTS = old_e
@@ -542,6 +659,8 @@ class TtsApiAndDesignTests(unittest.TestCase):
         payload = json.loads(r.get_data(as_text=True))
         self.assertFalse(payload["ok"])
         self.assertIn("error", payload)
+        self.assertEqual(r_get.status_code, 503)
+        self.assertEqual(r_get.mimetype, "application/json")
 
     def test_tts_synthesize_falls_back_between_engines(self):
         class BrokenEdge:
@@ -585,10 +704,14 @@ class TtsApiAndDesignTests(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         for needle in [
             "buildSpeechChunks", "SPEECH_CHUNK_LEN", "ko-KR", "voiceschanged",
-            "START_TIMEOUT_MS", "fallbackFromSpeech", "/api/tts", "unlockAudio",
-            "무음 모드", "사파리", "onerror", "onend",
+            "START_TIMEOUT_MS", "fallbackFromSpeech", "/api/tts?text=", "sharedAudio",
+            "unlockSharedAudio", "isIosOrMobile", "SERVER_FIRST", "소리 준비 중", "소리 멈추기",
+            "playing", "무음 모드", "사파리", "onerror", "onend",
         ]:
             self.assertIn(needle, js)
+        # 클릭 핸들러 안에서 동기적으로 src 설정 + play()를 호출하는지(앞에 fetch/setTimeout 없이)
+        self.assertRegex(js, r'sharedAudio\.src\s*=\s*"/api/tts\?text="\s*\+\s*encodeURIComponent\(')
+        self.assertIn("sharedAudio.play()", js)
         # 100자 안팎 청크인지
         chunk_len = int(re.search(r"SPEECH_CHUNK_LEN\s*=\s*(\d+)", js).group(1))
         self.assertGreaterEqual(chunk_len, 60)

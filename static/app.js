@@ -73,27 +73,38 @@
   }
 
   // ---------------------------------------------------------------------
-  // 3) 소리로 듣기 — iOS Safari에서도 끊기지 않게
-  //    - 긴 글은 100자 안팎 문장 청크로 나누어 하나씩 순차 재생
-  //    - cancel() 직후 바로 speak() 하지 않고 잠깐 쉬었다가 시작
-  //    - ko-KR 목소리를 먼저 고르고, 없으면 기본 목소리로 폴백
-  //    - 시작/에러/지연(무음) 감시로 버튼이 '멈추기' 상태에 갇히지 않게 함
-  //    - Web Speech API가 실패하면 /api/tts(서버 gTTS) 오디오로 이어 읽기
-  //    - 둘 다 안 되면 "무음 모드를 끄거나 사파리에서 열어 주세요" 토스트
+  // 3) 소리로 듣기 — 아이폰(iOS)에서도 클릭 즉시 재생
+  //    - 페이지 전체가 공유하는 HTMLAudioElement 하나(sharedAudio)만 쓴다.
+  //    - iOS/iPadOS/모바일은 speechSynthesis를 기다리지 않고 클릭 이벤트 핸들러
+  //      안에서 동기적으로 sharedAudio.src = '/api/tts?text=...' 와 play()를
+  //      호출해 User Gesture를 유지한다(iOS Safari·인앱 웹뷰·무음 스위치에서도 재생).
+  //    - 다음 청크는 onended에서 같은 sharedAudio로 이어 재생한다.
+  //    - 데스크톱은 speechSynthesis를 먼저 쓰되, 클릭 순간 0.05초 무음 WAV로
+  //      sharedAudio를 1회 unlock해 두어 서버 TTS 폴백도 막히지 않게 한다.
+  //    - 재생 시작 전에는 "🔊 소리 준비 중...", playing 뒤 "■ 소리 멈추기"로 바꾼다.
+  //    - 실패하면 토스트로 안내하고 버튼을 즉시 원래대로 돌린다.
   // ---------------------------------------------------------------------
   var ttsSupported = typeof window.speechSynthesis !== "undefined" && typeof window.SpeechSynthesisUtterance !== "undefined";
   var speakingBtn = null;
   var ttsSession = null;
   var ttsSessionSeq = 0;
   var koVoice = null;
-  var audioEl = null;
+  var sharedAudio = null;
   var toastTimer = null;
 
-  var SPEECH_CHUNK_LEN = 90;      // 100자 안팎 청크
-  var START_TIMEOUT_MS = 2400;    // 이 시간 안에 소리가 시작되지 않으면 무음으로 판단
-  var NEXT_DELAY_MS = 40;         // 청크 사이 짧은 숨 고르기
-  var RESTART_DELAY_MS = 150;     // cancel() 뒤 바로 speak() 하면 iOS에서 씹히는 문제 방지
-  var SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEAIlYAAESsAAACABAAZGF0YQQAAAAAAA==";
+  var SPEECH_CHUNK_LEN = 90;             // 100자 안팎 청크
+  var START_TIMEOUT_MS = 2400;           // speechSynthesis가 이 시간 안에 시작 안 하면 무음으로 판단
+  var SERVER_START_TIMEOUT_MS = 15000;   // 서버 TTS가 이 시간 안에 재생 시작 안 하면 실패 처리
+  var NEXT_DELAY_MS = 40;                // 청크 사이 짧은 숨 고르기
+  var RESTART_DELAY_MS = 150;            // cancel() 뒤 바로 speak() 하면 iOS에서 씹히는 문제 방지
+  var SILENT_WAV = "data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
+  var TOUCH_MAC = navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1;
+
+  function isIosOrMobile() {
+    var ua = navigator.userAgent || "";
+    return TOUCH_MAC || /iPhone|iPad|iPod|Android|Mobile/i.test(ua);
+  }
+  var SERVER_FIRST = isIosOrMobile() || !ttsSupported;
 
   function toastEl() {
     var el = document.getElementById("tts-toast");
@@ -204,7 +215,7 @@
   function textForSpeech(rootEl) {
     if (!rootEl) return "";
     var out = [];
-    var BLOCK = /^(P|DIV|LI|H1|H2|H3|H4|H5|H6|DT|DD|SECTION|ARTICLE|HEADER|FOOTER|NAV|OL|UL|DL|TR|BLOCKQUOTE|BR|TIME|FIGCAPTION)$/;
+    var BLOCK = /^(P|DIV|LI|H1|H2|H3|H4|H5|H6|DT|DD|SECTION|ARTICLE|HEADER|FOOTER|NAV|OL|UL|DL|TR|BLOCKQUOTE|BR|TIME|FIGCAPTION|FIGURE)$/;
     function walk(node) {
       if (!node) return;
       if (node.nodeType === 3) { out.push(node.nodeValue); return; }
@@ -223,44 +234,59 @@
     return out.join("");
   }
 
-  function getAudioEl() {
-    if (!audioEl) {
-      audioEl = new Audio();
-      audioEl.preload = "auto";
-      audioEl.setAttribute("playsinline", "");
+  // 페이지 전체에서 하나만 쓰는 HTMLAudioElement
+  function getSharedAudio() {
+    if (!sharedAudio) {
+      sharedAudio = new Audio();
+      sharedAudio.preload = "auto";
+      sharedAudio.setAttribute("playsinline", "");
+      sharedAudio._unlocked = false;
+      sharedAudio._unlocking = false;
+      sharedAudio._serverActive = false;
     }
-    return audioEl;
+    return sharedAudio;
   }
 
-  // 아이폰은 사용자 손가락(클릭) 순간에 오디오를 한 번 재생해 두어야
-  // 나중에 서버 TTS 오디오를 재생할 수 있다. 클릭 처리 안에서 바로 호출한다.
-  function unlockAudio() {
+  // 데스크톱에서 speechSynthesis를 먼저 쓸 때도 클릭 순간 0.05초 무음 WAV로
+  // sharedAudio를 한 번 재생해 두어, 나중에 서버 TTS로 넘어가도 막히지 않게 한다.
+  function unlockSharedAudio() {
+    var a = getSharedAudio();
+    if (a._unlocked || a._unlocking) return;
+    a._unlocking = true;
     try {
-      var a = getAudioEl();
-      if (a._unlocked) return;
       a.muted = true;
       a.src = SILENT_WAV;
       var p = a.play();
       if (p && typeof p.then === "function") {
         p.then(function () {
-          if (a._url) { a.muted = false; a._unlocked = true; return; } // 이미 서버 오디오가 잡힌 경우
-          try { a.pause(); a.removeAttribute("src"); a.load(); } catch (e) {}
+          a._unlocking = false;
           a.muted = false;
           a._unlocked = true;
-        }, function () { a.muted = false; });
+          if (a._serverActive) return; // 곧바로 서버 TTS 재생으로 넘어간 경우
+          try { a.pause(); a.removeAttribute("src"); a.load(); } catch (e) {}
+        }, function () {
+          a._unlocking = false;
+          a.muted = false;
+        });
       } else {
+        a._unlocking = false;
+        a.muted = false;
         a._unlocked = true;
       }
-    } catch (e) { /* 잠금 해제 실패해도 speechSynthesis는 계속 시도 */ }
+    } catch (e) {
+      a._unlocking = false;
+      a.muted = false;
+    }
   }
 
-  function stopAudioElement() {
-    if (!audioEl) return;
-    var a = audioEl;
-    if (a._onEnded) { a.removeEventListener("ended", a._onEnded); a._onEnded = null; }
-    if (a._onError) { a.removeEventListener("error", a._onError); a._onError = null; }
+  function stopSharedAudioElement() {
+    if (!sharedAudio) return;
+    var a = sharedAudio;
+    a._serverActive = false;
+    a.onplaying = null;
+    a.onended = null;
+    a.onerror = null;
     try { a.pause(); } catch (e) {}
-    if (a._url) { try { URL.revokeObjectURL(a._url); } catch (e) {} a._url = null; }
     try { a.removeAttribute("src"); a.load(); } catch (e) {}
   }
 
@@ -271,13 +297,35 @@
     if (s.nextTimer) { window.clearTimeout(s.nextTimer); s.nextTimer = null; }
   }
 
+  function defaultLabelFor(btn) {
+    return btn.getAttribute("data-label") || btn.textContent.trim();
+  }
+
+  function setButtonPreparing(btn) {
+    if (!btn) return;
+    btn.setAttribute("data-label", defaultLabelFor(btn));
+    btn.setAttribute("aria-pressed", "true");
+    btn.classList.add("tts-preparing");
+    btn.classList.remove("tts-playing");
+    btn.textContent = "🔊 소리 준비 중...";
+  }
+
+  function setButtonPlaying(btn) {
+    if (!btn) return;
+    btn.classList.remove("tts-preparing");
+    btn.classList.add("tts-playing");
+    btn.setAttribute("aria-pressed", "true");
+    btn.textContent = "■ 소리 멈추기";
+  }
+
   function resetSpeakButton() {
     if (!speakingBtn) return;
     var btn = speakingBtn;
     speakingBtn = null;
-    var defaultLabel = btn.getAttribute("data-label") || "이 화면 소리로 듣기";
+    var defaultLabel = defaultLabelFor(btn);
     btn.setAttribute("aria-pressed", "false");
     btn.classList.remove("tts-playing");
+    btn.classList.remove("tts-preparing");
     btn.textContent = defaultLabel;
   }
 
@@ -291,7 +339,7 @@
     if (ttsSupported) {
       try { window.speechSynthesis.cancel(); } catch (e) {}
     }
-    stopAudioElement();
+    stopSharedAudioElement();
     resetSpeakButton();
     if (!silent) announce("읽기를 멈췄어요.");
   }
@@ -301,7 +349,7 @@
     clearSessionTimers(session);
     session.stopped = true;
     ttsSession = null;
-    stopAudioElement();
+    stopSharedAudioElement();
     resetSpeakButton();
     announce("다 읽었어요.");
   }
@@ -314,75 +362,75 @@
     showToast(msg, 10000);
   }
 
-  // Web Speech API가 말을 시작하지 못하거나(무음) 오류가 나면 서버 TTS 오디오로 이어 읽는다.
+  // 서버 TTS 오디오를 sharedAudio로 바로 재생한다.
+  // 첫 청크는 반드시 클릭 이벤트 핸들러 안에서 동기적으로 불려야 한다.
+  function playServerChunk(session, idx) {
+    if (ttsSession !== session || session.stopped || session.mode !== "server") return;
+    if (idx >= session.chunks.length) { finishSpeaking(session); return; }
+
+    var a = getSharedAudio();
+    session.idx = idx;
+    session.started = false;
+    if (session.startTimer) { window.clearTimeout(session.startTimer); session.startTimer = null; }
+
+    a._serverActive = true;
+    a.muted = false;
+    a.onplaying = function () {
+      if (ttsSession !== session || session.stopped || session.mode !== "server" || session.idx !== idx) return;
+      session.started = true;
+      if (session.startTimer) { window.clearTimeout(session.startTimer); session.startTimer = null; }
+      if (speakingBtn) setButtonPlaying(speakingBtn);
+      announce("소리로 읽고 있어요.");
+    };
+    a.onended = function () {
+      if (ttsSession !== session || session.stopped || session.mode !== "server" || session.idx !== idx) return;
+      if (session.startTimer) { window.clearTimeout(session.startTimer); session.startTimer = null; }
+      var next = idx + 1;
+      if (next >= session.chunks.length) { finishSpeaking(session); return; }
+      playServerChunk(session, next);
+    };
+    a.onerror = function () {
+      if (ttsSession !== session || session.stopped) return;
+      failSpeaking(session);
+    };
+
+    session.startTimer = window.setTimeout(function () {
+      if (ttsSession !== session || session.stopped || session.mode !== "server" || session.idx !== idx || session.started) return;
+      failSpeaking(session);
+    }, SERVER_START_TIMEOUT_MS);
+
+    // ↓ 이 두 줄은 클릭 이벤트 핸들러 안에서 동기적으로 실행되어야 iOS User Gesture가 유지된다.
+    sharedAudio.src = "/api/tts?text=" + encodeURIComponent(session.chunks[idx]);
+    var p;
+    try {
+      p = sharedAudio.play();
+    } catch (e) {
+      failSpeaking(session);
+      return;
+    }
+    if (p && typeof p.then === "function") {
+      p.then(function () {
+        // 실제 재생 시작은 onplaying(playing 이벤트)에서 버튼을 바꾼다.
+      }, function () {
+        if (ttsSession !== session || session.stopped) return;
+        failSpeaking(session);
+      });
+    }
+  }
+
+  // Web Speech API가 말을 시작하지 못하거나(무음) 오류가 나면 서버 TTS로 이어 읽는다.
   function fallbackFromSpeech(session, reason) {
     if (ttsSession !== session || session.stopped) return;
-    if (session.mode === "server") return; // 이미 서버 오디오로 넘어간 뒤의 중복 호출 무시
+    if (session.mode === "server") return;
     session.mode = "server";
     clearSessionTimers(session);
     try { window.speechSynthesis.cancel(); } catch (e) {}
+    if (speakingBtn) setButtonPreparing(speakingBtn);
     announce("기본 음성으로 읽지 못해 서버 음성으로 이어서 읽어요.");
     session.nextTimer = window.setTimeout(function () {
-      if (ttsSession !== session || session.stopped) return;
-      playServerAudio(session);
+      if (ttsSession !== session || session.stopped || session.mode !== "server") return;
+      playServerChunk(session, session.idx);
     }, 60);
-  }
-
-  function fetchServerChunk(session, idx) {
-    if (session.serverPromises[idx]) return session.serverPromises[idx];
-    var p = fetch("/api/tts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: session.chunks[idx] })
-    }).then(function (res) {
-      if (!res.ok) throw new Error("tts-http-" + res.status);
-      var ct = res.headers.get("Content-Type") || "";
-      if (ct.indexOf("audio") < 0) throw new Error("tts-not-audio");
-      return res.blob();
-    });
-    // 같은 약속을 다른 조각이 또 기다릴 수 있게 저장
-    session.serverPromises[idx] = p;
-    p["catch"](function () { delete session.serverPromises[idx]; });
-    return p;
-  }
-
-  function playServerAudio(session) {
-    if (ttsSession !== session || session.stopped || session.mode !== "server") return;
-    if (session.idx >= session.chunks.length) { finishSpeaking(session); return; }
-    var idx = session.idx;
-    fetchServerChunk(session, idx).then(function (blob) {
-      if (ttsSession !== session || session.stopped || session.idx !== idx) return;
-      var a = getAudioEl();
-      stopAudioElement();
-      var url = URL.createObjectURL(blob);
-      a._url = url;
-      a._onEnded = function () {
-        if (ttsSession !== session || session.stopped) return;
-        session.idx = idx + 1;
-        playServerAudio(session);
-      };
-      a._onError = function () {
-        if (ttsSession === session) failSpeaking(session);
-      };
-      a.addEventListener("ended", a._onEnded);
-      a.addEventListener("error", a._onError);
-      a.muted = false;
-      a.src = url;
-      var playPromise = a.play();
-      if (playPromise && typeof playPromise.then === "function") {
-        playPromise.then(function () {
-          // 지금 조각이 나는 동안 다음 조각을 미리 받아 둔다
-          if (ttsSession === session && idx + 1 < session.chunks.length) {
-            fetchServerChunk(session, idx + 1)["catch"](function () {});
-          }
-        }, function () {
-          if (ttsSession === session) failSpeaking(session);
-        });
-      }
-    })["catch"](function () {
-      if (ttsSession !== session || session.stopped) return;
-      failSpeaking(session);
-    });
   }
 
   function speakChunk(session) {
@@ -413,6 +461,7 @@
       session.started = true;
       if (session.startTimer) { window.clearTimeout(session.startTimer); session.startTimer = null; }
       if (session.stallTimer) window.clearTimeout(session.stallTimer);
+      if (speakingBtn) setButtonPlaying(speakingBtn);
       // 소리가 시작된 뒤에도 끝이 오지 않으면(멈춤) 감지한다
       session.stallTimer = window.setTimeout(function () {
         if (ttsSession !== session || session.stopped || session.idx !== chunkIdx) return;
@@ -466,30 +515,30 @@
       idx: 0,
       stopped: false,
       started: false,
-      mode: ttsSupported ? "speech" : "server",
-      serverPromises: {}
+      mode: SERVER_FIRST ? "server" : "speech"
     };
     ttsSession = session;
     speakingBtn = btn;
-
-    var defaultLabel = btn.getAttribute("data-label") || btn.textContent.trim();
-    btn.setAttribute("data-label", defaultLabel);
-    btn.setAttribute("aria-pressed", "true");
-    btn.classList.add("tts-playing");
-    btn.textContent = "읽기 멈추기";
+    setButtonPreparing(btn);
     announce("소리로 읽기를 시작해요.");
 
-    function begin() {
-      if (ttsSession !== session || session.stopped) return;
-      if (!ttsSupported) { playServerAudio(session); return; }
-      speakChunk(session);
+    if (session.mode === "server") {
+      // 모바일·iOS: 클릭 이벤트 핸들러 안에서 동기적으로 GET /api/tts src 설정 + play()
+      playServerChunk(session, 0);
+      return;
     }
+
+    // 데스크톱: speechSynthesis를 먼저 쓰더라도 클릭 순간 sharedAudio를 1회 unlock
+    unlockSharedAudio();
 
     if (wasActive) {
       // cancel() 뒤 바로 speak() 하면 iOS Safari에서 소리가 씹히므로 잠깐 기다린다
-      session.nextTimer = window.setTimeout(begin, RESTART_DELAY_MS);
+      session.nextTimer = window.setTimeout(function () {
+        if (ttsSession !== session || session.stopped) return;
+        speakChunk(session);
+      }, RESTART_DELAY_MS);
     } else {
-      begin(); // 첫 재생은 클릭 순간에 바로 시작해야 아이폰에서도 소리가 난다
+      speakChunk(session);
     }
   }
 
@@ -499,7 +548,6 @@
     if (pageBtn) {
       pageBtn.setAttribute("data-label", "이 화면 소리로 듣기");
       pageBtn.addEventListener("click", function () {
-        unlockAudio();
         if (speakingBtn === pageBtn) { stopSpeaking(); return; }
         var main = document.getElementById("main") || document.body;
         startSpeaking(textForSpeech(main), pageBtn);
@@ -510,7 +558,6 @@
       (function (btn) {
         btn.setAttribute("data-label", btn.textContent.trim());
         btn.addEventListener("click", function () {
-          unlockAudio();
           if (speakingBtn === btn) { stopSpeaking(); return; }
           var target = document.querySelector(btn.getAttribute("data-tts-target"));
           if (!target) return;

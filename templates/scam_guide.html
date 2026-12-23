@@ -12,9 +12,18 @@
 
 {% for s in scams %}
 <section class="card scam-detail" id="{{ s.id }}" aria-labelledby="scam-h-{{ s.id }}">
-  <p class="chip chip-warn">사기 유형 {{ loop.index }}</p>
-  <h2 id="scam-h-{{ s.id }}">{{ s.title }}</h2>
-  <p class="lead">{{ s.one_line }}</p>
+  <div class="scam-detail-head">
+    <div class="scam-detail-copy">
+      <p class="chip chip-warn">사기 유형 {{ loop.index }}</p>
+      <h2 id="scam-h-{{ s.id }}">{{ s.title }}</h2>
+      <p class="lead">{{ s.one_line }}</p>
+    </div>
+    {% if s.image %}
+    <figure class="scam-illu">
+      <img src="{{ url_for('static', filename=s.image) }}" alt="{{ s.image_alt }}" width="1344" height="756">
+    </figure>
+    {% endif %}
+  </div>
 
   <div class="scam-grid-2">
     <div class="check-block">

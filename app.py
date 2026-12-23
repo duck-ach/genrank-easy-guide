@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-from flask import Flask, Response, abort, render_template, request
+from flask import Flask, Response, abort, render_template, request, send_file
 
 import easy
 import knowledge
@@ -74,6 +74,44 @@ QUICK_LINKS = [
     {"key": "services-telecom-mvno", "label": "통신·알뜰폰", "desc": "요금 아끼는 알뜰폰 통신사 보기"},
     {"key": "services-financial-payments", "label": "간편결제", "desc": "카카오페이·네이버페이 같은 결제 서비스 보기"},
 ]
+
+# 사기 유형별 안내 일러스트 (static/img/)
+SCAM_IMAGES = {
+    "ai-fake-ad": ("img/scam-fake-ad.png", "가짜 광고 화면 앞에 빨간 경고 방패가 떠 있는 그림"),
+    "ai-voice": ("img/scam-voice.png", "수상한 전화를 끊고 가족·경찰에게 확인 전화를 거는 그림"),
+    "ai-sms": ("img/scam-sms-link.png", "문자 속 파란 링크를 누르려는 손을 멈추게 하는 경고 그림"),
+}
+
+
+def scam_with_image(s: dict | None) -> dict | None:
+    """사기 유형 dict에 화면에 띄울 일러스트 경로·대체 글자를 붙인다."""
+    if not s:
+        return s
+    hit = SCAM_IMAGES.get(s.get("id") or "")
+    if not hit:
+        return s
+    return {**s, "image": hit[0], "image_alt": hit[1]}
+
+
+# 매일 아침 새 뉴스에 맞는 일러스트가 data/scam-news.json의 items[].image로 들어온다.
+# 아직 이미지가 없는 항목은 kind에 맞는 기본 사기 예방 일러스트를 보여 준다.
+NEWS_KIND_IMAGES = {
+    "스미싱": ("/static/img/scam-sms-link.png", "문자 속 파란 링크를 누르려는 손을 멈추게 하는 경고 그림"),
+    "보이스피싱": ("/static/img/scam-voice.png", "수상한 전화를 끊고 가족·경찰에게 확인 전화를 거는 그림"),
+    "개인정보유출": ("/static/img/scam-fake-ad.png", "가짜 광고 화면 앞에 빨간 경고 방패가 떠 있는 그림"),
+}
+NEWS_DEFAULT_IMAGE = ("/static/img/scam-fake-ad.png", "사기 예방 안내 그림")
+
+
+def news_image_fields(item: dict) -> tuple[str, str]:
+    """뉴스 항목의 image가 있으면 그 경로를, 없으면 kind에 맞는 기본 일러스트를 고른다."""
+    raw = str(item.get("image") or "").strip()
+    fallback = NEWS_KIND_IMAGES.get(item.get("kind") or "", NEWS_DEFAULT_IMAGE)
+    if not raw:
+        return fallback
+    src = raw if raw.startswith(("http://", "https://", "/")) else "/static/" + raw.lstrip("/")
+    alt = str(item.get("image_alt") or "").strip() or fallback[1]
+    return src, alt
 
 app = Flask(__name__)
 app.config["JSON_AS_ASCII"] = False
@@ -218,6 +256,7 @@ def scam_news_view(main_count: int = 4) -> dict:
         item["date"] = n.get("date") or ""
         item["date_label"] = relative_day_label(n.get("date"))
         item["kind"] = n.get("kind") or "사기 주의"
+        item["image"], item["image_alt"] = news_image_fields(item)
         item["actions"] = [str(a) for a in (n.get("actions") or [])[:3]]
         item["source"] = {
             "outlet": src.get("outlet") or "출처",
@@ -483,7 +522,7 @@ def index():
         "index.html",
         page_title=f"{SITE_NAME} — 오늘의 사기·해킹 소식과 AI 추천 쉬운 말",
         page_description="오늘 꼭 조심해야 할 보이스피싱·스미싱·해킹·개인정보유출 소식과 AI가 추천한 은행·통신·간편결제를 어르신 눈높이로 쉬운 말 안내해요. 출처: GenRank.com",
-        scam_types=knowledge.load_knowledge()["scam_types"],
+        scam_types=[scam_with_image(s) for s in knowledge.load_knowledge()["scam_types"]],
         scam_news=scam_news_view(main_count=4),
         quick_links=quick_links,
         slow_state=slow,
@@ -507,7 +546,7 @@ def category(key: str):
     cards = brand_guide_cards(snap, top3_names, key)
     phones = collect_phones(cards)
     fam = family_text_for_category(cat, guide, phones)
-    scam = knowledge.scam_type_by_id(k, guide.get("scam_type"))
+    scam = scam_with_image(knowledge.scam_type_by_id(k, guide.get("scam_type")))
     return render_template(
         "category.html",
         page_title=f"{cat['easy_name']} AI 추천 — 쉬운 말로 | {SITE_NAME}",
@@ -535,7 +574,7 @@ def question(slug: str):
     cards = brand_guide_cards(snap, top_consensus, cat_key)
     phones = collect_phones(cards)
     note = (k.get("question_notes") or {}).get(slug)
-    scam = knowledge.scam_type_by_id(k, guide.get("scam_type"))
+    scam = scam_with_image(knowledge.scam_type_by_id(k, guide.get("scam_type")))
     fam = family_text_for_question(q, view, guide)
     n_models = view["total_models"]
     return render_template(
@@ -580,7 +619,7 @@ def brand(slug: str):
     q_rows.sort(key=lambda r: (-(r["model_count"] or 0), r.get("best_rank") or 99))
     primary = rankings[0]["category"] if rankings else (q_rows[0]["category"] if q_rows else None)
     guide = knowledge.brand_guide(k, slug, b["name"], primary)
-    scam = knowledge.scam_type_by_id(k, guide.get("scam_type"))
+    scam = scam_with_image(knowledge.scam_type_by_id(k, guide.get("scam_type")))
     fam = family_text_for_brand(b, guide)
     return render_template(
         "brand.html",
@@ -604,7 +643,7 @@ def scam_guide():
             if p:
                 phones.append({**p, "tel": safe_digits(p["number"])})
         rq = (snap.get("questions") or {}).get(s.get("related_question") or "")
-        scams.append({**s, "phone_objs": phones, "related_question_text": rq["text"] if rq else None})
+        scams.append(scam_with_image({**s, "phone_objs": phones, "related_question_text": rq["text"] if rq else None}))
     fam_lines = ["[가족에게 확인 부탁]", "요즘 AI로 만든 가짜 영상·가짜 목소리·가짜 문자 사기가 많아요.",
                  "문자(SMS)·카톡으로 온 파란 링크는 먼저 누르지 말고, ‘새 앱·원격제어 앱’을 깔아 달라고 해도 거절해 주세요.",
                  "돈을 보내기 전에 꼭 저에게 먼저 물어봐 주세요.",
@@ -723,20 +762,35 @@ def _tts_synthesize(text: str) -> bytes:
 
 
 def _tts_json(message: str, status: int) -> Response:
-    return Response(
+    resp = Response(
         json.dumps({"ok": False, "error": message}, ensure_ascii=False),
         mimetype="application/json",
         status=status,
     )
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
-@app.route("/api/tts", methods=["POST"])
-def api_tts():
-    """speechSynthesis가 아이폰에서 안 나올 때 브라우저가 부르는 서버 소리 읽기."""
-    payload = request.get_json(silent=True)
-    raw = payload.get("text") if isinstance(payload, dict) else None
+def _tts_text_from_request() -> str:
+    """GET ?text=... 또는 POST JSON {"text": ...}에서 읽을 글자를 꺼내 다듬는다."""
+    if request.method == "GET":
+        raw = request.args.get("text")
+    else:
+        payload = request.get_json(silent=True)
+        raw = payload.get("text") if isinstance(payload, dict) else None
     text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(raw or ""))
-    text = re.sub(r"\s+", " ", text).strip()
+    return re.sub(r"\s+", " ", text).strip()
+
+
+@app.route("/api/tts", methods=["GET", "POST"])
+def api_tts():
+    """speechSynthesis가 아이폰에서 안 나올 때 브라우저가 부르는 서버 소리 읽기.
+
+    GET /api/tts?text=... 는 iOS <audio>가 클릭 순간 바로 재생할 수 있게 하고
+    브라우저 캐시(Cache-Control: public, max-age=86400)를 허용한다.
+    POST JSON({"text": ...})도 같은 400자 제한·메모리 캐시로 지원한다.
+    """
+    text = _tts_text_from_request()
     if not text:
         return _tts_json("읽을 내용이 없어요.", 400)
     if len(text) > TTS_MAX_CHARS:
@@ -762,8 +816,10 @@ def api_tts():
             while len(_TTS_CACHE) > TTS_CACHE_MAX:
                 _TTS_CACHE.popitem(last=False)
 
-    resp = Response(audio, mimetype="audio/mpeg")
-    resp.headers["Cache-Control"] = "no-store"
+    # iOS Safari는 <audio>를 재생할 때 Range(bytes=0-1) 요청을 먼저 보낸다.
+    # send_file(conditional=True)로 byte-range(206)를 지원해야 바로 재생된다.
+    resp = send_file(io.BytesIO(audio), mimetype="audio/mpeg", conditional=True)
+    resp.headers["Cache-Control"] = "public, max-age=86400" if request.method == "GET" else "no-store"
     return resp
 
 

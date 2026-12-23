@@ -6,13 +6,18 @@
   <strong aria-current="page">질문</strong>
 </nav>
 
-<header class="page-head">
-  <p class="eyebrow">GenRank.com 질문 · {{ cat.easy_name }} · 측정 주 {{ q.week_start }}</p>
-  <h1>{{ q.text }}</h1>
-  <p class="source-line">
-    출처: <a href="{{ q.source_url }}" target="_blank" rel="noopener">GenRank.com 질문 원문</a> · 방법론 v{{ q.methodology_version }}
-    · AI {{ view.total_models }}곳의 답변을 쉬운 말로 풀었어요
-  </p>
+<header class="page-head page-head-with-illu">
+  <div class="page-head-copy">
+    <p class="eyebrow">GenRank.com 질문 · {{ cat.easy_name }} · 측정 주 {{ q.week_start }}</p>
+    <h1>{{ q.text }}</h1>
+    <p class="source-line">
+      출처: <a href="{{ q.source_url }}" target="_blank" rel="noopener">GenRank.com 질문 원문</a> · 방법론 v{{ q.methodology_version }}
+      · AI {{ view.total_models }}곳의 답변을 쉬운 말로 풀었어요
+    </p>
+  </div>
+  <figure class="page-illu">
+    <img src="{{ url_for('static', filename='img/guide-hero.png') }}" alt="손주가 어르신에게 큰 스마트폰 화면으로 이해하기 쉽게 설명해 드리는 그림" width="1344" height="756">
+  </figure>
 </header>
 
 {% if note %}
