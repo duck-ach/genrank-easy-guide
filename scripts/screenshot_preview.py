@@ -55,6 +55,7 @@ def check_mobile_layout(page, label: str) -> dict:
             scrollWidth: de.scrollWidth,
             innerWidth: window.innerWidth,
             navRows: new Set(nav.map(n => n.y)).size,
+            fontCount: fonts.length,
             fontRows: new Set(fonts.map(f => f.y)).size,
             fontSameHeight: fonts.length ? Math.max(...fonts.map(f => f.h)) - Math.min(...fonts.map(f => f.h)) <= 1 : null,
             newsTop: news ? Math.round(news.getBoundingClientRect().top) : null,
@@ -70,6 +71,26 @@ def check_mobile_layout(page, label: str) -> dict:
     )
     info["overflow"] = overflow
     return info
+
+
+def check_mobile_font_modes(page, label: str) -> dict:
+    """390px 화면에서 보통·크게·아주 크게 3단계 모두 가로 넘침 0px과 정렬을 확인한다."""
+    results = {}
+    for mode in ("normal", "large", "xlarge"):
+        page.evaluate(
+            "(m) => { const b = document.querySelector('[data-font-set=\"' + m + '\"]'); if (b) b.click(); }",
+            mode,
+        )
+        page.wait_for_timeout(150)
+        info = check_mobile_layout(page, f"{label} · 글자 {mode}")
+        assert info["overflow"] == 0, f"390px {label} ({mode}) 가로 넘침 {info['overflow']}px"
+        assert info["navRows"] == 1, f"390px {label} ({mode}) 메뉴가 한 줄이 아님"
+        if info["fontCount"]:
+            assert info["fontRows"] == 1 and info["fontSameHeight"], f"390px {label} ({mode}) 글자 크기 버튼이 한 줄 3등분이 아님"
+        results[mode] = info
+    page.evaluate("() => { const b = document.querySelector('[data-font-set=\"normal\"]'); if (b) b.click(); }")
+    page.wait_for_timeout(120)
+    return results
 
 
 def _img(page, **kwargs) -> Image.Image:
@@ -215,6 +236,7 @@ def main():
             assert mobile_home["overflow"] == 0, "390px 첫 화면 가로 넘침"
             assert mobile_home["navRows"] == 1, "모바일 메뉴가 한 줄이 아님"
             assert mobile_home["fontRows"] == 1 and mobile_home["fontSameHeight"], "글자 크기 버튼이 한 줄 3등분이 아님"
+            check_mobile_font_modes(page, "/")
             page.screenshot(path=str(ROOT / "preview-mobile-top.png"), full_page=False)
             shots.append("preview-mobile-top.png")
             page.screenshot(path=str(ROOT / "preview-mobile.png"), full_page=True)
@@ -224,6 +246,7 @@ def main():
             resp = page.goto(BASE + "/question/telecom-best-general-5", wait_until="networkidle")
             print("GET /question/telecom-best-general-5 ->", resp.status)
             assert check_mobile_layout(page, "/question/...")["overflow"] == 0, "390px 질문 화면 가로 넘침"
+            check_mobile_font_modes(page, "/question/...")
             page.screenshot(path=str(ROOT / "preview-question-top.png"), full_page=False)
             shots.append("preview-question-top.png")
             page.screenshot(path=str(ROOT / "preview-question-mobile.png"), full_page=True)
@@ -233,6 +256,7 @@ def main():
             resp = page.goto(BASE + "/scam-guide", wait_until="networkidle")
             print("GET /scam-guide ->", resp.status)
             assert check_mobile_layout(page, "/scam-guide")["overflow"] == 0, "390px 사기 주의보 가로 넘침"
+            check_mobile_font_modes(page, "/scam-guide")
             page.screenshot(path=str(ROOT / "preview-scam-top.png"), full_page=False)
             shots.append("preview-scam-top.png")
             page.screenshot(path=str(ROOT / "preview-scam-mobile.png"), full_page=True)
@@ -245,6 +269,7 @@ def main():
                 p_extra = ctx_extra.new_page()
                 p_extra.goto(BASE + extra, wait_until="networkidle")
                 assert check_mobile_layout(p_extra, extra)["overflow"] == 0, f"390px {extra} 가로 넘침"
+                check_mobile_font_modes(p_extra, extra)
                 ctx_extra.close()
 
             # 5) 움직이는 GIF 2종

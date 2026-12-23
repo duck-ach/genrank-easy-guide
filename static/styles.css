@@ -1,7 +1,7 @@
 /* 손주처럼 쉬운 AI 안내소 — 어르신·저시력자 친화 스타일
    - 웜 화이트(#F8F9FA)·화이트(#FFFFFF) 바탕 + 딥 네이비(#15334E)·포레스트 그린(#1E6B4E) 포인트
    - 부드러운 1.5px 경계선(#DCE1E7), 위급·사기 경고에만 절제된 코랄·버건디(#A63D2F) 사용
-   - 기본 글자 20px · 3단계 글자 크기 · 고대비(검은 바탕 + 노란 글씨) 모드 유지
+   - 기본 글자 21px · 3단계 글자 크기(21 / 27 / 34px) · 고대비(검은 바탕 + 노란 글씨) 모드 유지
    - 여백·둥근 모서리·터치 영역(48px 이상)을 CSS 변수로 통일해 모든 화면이 같은 리듬으로 보이게 */
 
 :root {
@@ -86,9 +86,9 @@ html[data-contrast="high"] .chip-warn { color: #FF8A80; }
 html[data-contrast="high"] .btn-warn { background: #FF8A80; color: #000; border-color: #FF8A80; }
 html[data-contrast="high"] .phone-btn:hover { background: #FFE500; color: #000; }
 
-html { font-size: 20px; }
-html[data-font="large"] { font-size: 24px; }
-html[data-font="xlarge"] { font-size: 28px; }
+html { font-size: 21px; }
+html[data-font="large"] { font-size: 27px; }
+html[data-font="xlarge"] { font-size: 34px; }
 
 * { box-sizing: border-box; }
 
@@ -657,6 +657,15 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .a11y-btn { font-size: .84rem; padding-left: .25rem; padding-right: .25rem; }
   .a11y-fonts { gap: .25rem; }
   .a11y-font { font-size: .82rem; }
+
+  /* 아주 크게(34px)에서도 메뉴 4칸·글자 크기 3등분 한 줄을 지키도록 여백과 글자 비율을 다듬는다 */
+  html[data-font="xlarge"] .nav-inner > a { font-size: .64rem; padding-left: 0; padding-right: 0; }
+  html[data-font="xlarge"] .a11y-groups {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "font" "contrast" "tts";
+  }
+  html[data-font="xlarge"] .a11y-contrast::before,
+  html[data-font="xlarge"] .a11y-tts::before { display: none; }
 
   .news-lead h3 { font-size: 1.22rem; }
   .quick-label { font-size: 1.28rem; }
