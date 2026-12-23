@@ -76,8 +76,8 @@
   {% endif %}
 
   {% if scam_news.more %}
-  <details class="more-box news-more">
-    <summary>그 밖의 최근 소식 {{ scam_news.more|length }}건 더 보기</summary>
+  <div class="more-block news-more">
+    <h3 class="more-title">그 밖의 최근 소식 {{ scam_news.more|length }}건</h3>
     <ul class="news-more-list">
       {% for n in scam_news.more %}
       <li>
@@ -88,7 +88,7 @@
       </li>
       {% endfor %}
     </ul>
-  </details>
+  </div>
   {% endif %}
 </section>
 

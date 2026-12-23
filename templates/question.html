@@ -47,7 +47,7 @@
 
 <section class="section" aria-labelledby="easy-h">
   <h2 id="easy-h">AI {{ view.total_models }}곳의 말을 쉬운 말로 풀었어요</h2>
-  <p class="muted">답변마다 핵심 문장만 골라 짧게 바꿨어요. 원래 말이 궁금하면 ‘AI가 한 원래 말 보기’를 펼쳐 보세요. <span class="small">측정 주 {{ q.week_start }} · 출처: GenRank.com</span></p>
+  <p class="muted">답변마다 핵심 문장만 골라 짧게 바꿨어요. AI가 한 원래 말은 답변 아래에 그대로 함께 보여 드려요. <span class="small">측정 주 {{ q.week_start }} · 출처: GenRank.com</span></p>
   {% for m in view.models %}
   <article class="card answer-card" id="answer-{{ loop.index }}" aria-labelledby="answer-h-{{ loop.index }}">
     <header class="answer-head">
@@ -70,16 +70,16 @@
         {% endfor %}
       </ol>
       {% else %}
-      <p class="empty-note">이 답변에서 쉬운 말로 바꿀 문장을 찾지 못했어요. ‘AI가 한 원래 말 보기’를 펼쳐 확인해 주세요.</p>
+      <p class="empty-note">이 답변에서 쉬운 말로 바꿀 문장을 찾지 못했어요. 아래 ‘AI가 한 원래 말’을 확인해 주세요.</p>
       {% endif %}
     </div>
-    <details class="more-box">
-      <summary>AI가 한 원래 말 보기</summary>
+    <div class="more-block">
+      <h4 class="more-title">AI가 한 원래 말</h4>
       <div class="original-text">{{ m.original }}</div>
       {% if m.citations %}
       <p class="small muted">AI가 참고한 곳: {% for c in m.citations[:5] %}{{ c.domain }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
       {% endif %}
-    </details>
+    </div>
   </article>
   {% endfor %}
 </section>
@@ -115,7 +115,7 @@
   <ul class="phone-list">
     {% for p in phones %}
     <li>
-      <a class="phone-btn" href="tel:{{ p.tel }}">☎ {{ p.label }} {{ p.number }}</a>
+      <a class="phone-btn" href="tel:{{ p.tel }}">☎ {% set pp = phone_parts(p.label, p.number) %}{% if pp.has_name %}{{ pp.name }} {% endif %}{{ pp.number }}</a>
       {% if p.note %}<span class="small muted">{{ p.note }}</span>{% endif %}
     </li>
     {% endfor %}

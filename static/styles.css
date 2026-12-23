@@ -162,7 +162,7 @@ main:focus { outline: none; }
 .hero-search label { display: block; font-weight: 800; margin-bottom: .35rem; }
 .search-row { display: flex; gap: .5rem; flex-wrap: wrap; }
 .search-row input {
-  flex: 1 1 15rem; font: inherit; font-size: 1.05rem;
+  flex: 1 1 10rem; min-width: 0; font: inherit; font-size: 1.05rem;
   padding: .6rem .8rem; min-height: 3.2rem;
   border: 3px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink);
 }
@@ -195,7 +195,7 @@ main:focus { outline: none; }
 }
 .chip-warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
 
-.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; }
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: 1rem; }
 .cat-card { margin: 0; display: flex; flex-direction: column; }
 .cat-card h3 { font-size: 1.3rem; }
 .cat-card h3 a { text-decoration: none; }
@@ -204,12 +204,12 @@ main:focus { outline: none; }
 .leaders li { font-weight: 700; }
 .rk { display: inline-block; min-width: 2.4rem; font-weight: 900; color: var(--accent); }
 
-.scam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; }
+.scam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: 1rem; }
 .scam-card { margin: 0; border-color: var(--warn); }
 .scam-card h3 a { color: var(--ink); }
 .scam-card h3 a:hover { color: var(--warn); }
 
-.steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+.steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1rem; }
 .steps .card { margin: 0; position: relative; padding-top: 1.3rem; }
 .step-num {
   position: absolute; top: -1rem; left: 1rem;
@@ -246,8 +246,8 @@ main:focus { outline: none; }
 .rank-name { font-weight: 800; font-size: 1.05rem; }
 .rank-change { font-size: .78rem; color: var(--muted); margin-left: auto; }
 
-.more-box { margin-top: .7rem; }
-.more-box summary { font-weight: 800; cursor: pointer; padding: .4rem 0; }
+.more-block { margin-top: .9rem; padding-top: .8rem; border-top: 2px dashed var(--line); }
+.more-title { font-size: 1.05rem; font-weight: 800; margin: 0 0 .45rem; }
 .original-text { white-space: pre-wrap; font-size: .9rem; background: var(--paper); border: 2px solid var(--line); border-radius: 10px; padding: .7rem .8rem; margin-top: .4rem; }
 
 .warn-card { background: var(--warn-bg); border-color: var(--warn); }
@@ -279,7 +279,7 @@ main:focus { outline: none; }
 .phone-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .big-phones { margin: .9rem 0 .5rem; }
 
-.consensus-list { list-style: none; padding: 0; margin: .4rem 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .5rem; }
+.consensus-list { list-style: none; padding: 0; margin: .4rem 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: .5rem; }
 .consensus-item { display: block; text-decoration: none; color: var(--ink); background: var(--paper); border: 2px solid var(--line); border-radius: 12px; padding: .5rem .7rem; }
 .consensus-item:hover { border-color: var(--accent); }
 .consensus-name { display: block; font-weight: 900; font-size: 1.08rem; }
@@ -301,7 +301,7 @@ main:focus { outline: none; }
 .term-chips { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .3rem; }
 .term-chip { font-size: .72rem; font-weight: 700; background: var(--ok-bg); border: 1px solid var(--ok); color: var(--ok); padding: .05rem .4rem; border-radius: 6px; }
 
-.guide-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1rem; }
+.guide-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); gap: 1rem; }
 .guide-card { margin: 0; display: flex; flex-direction: column; gap: .2rem; }
 .guide-card h3 { font-size: 1.15rem; }
 .one-line { font-weight: 600; }
@@ -327,7 +327,7 @@ main:focus { outline: none; }
 .glossary-item dd { margin: 0; }
 .easy-meaning { margin: 0 0 .2rem; }
 
-.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .6rem; margin: 0 0 .6rem; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: .6rem; margin: 0 0 .6rem; }
 .stat-grid div { border: 2px solid var(--line); border-radius: 10px; padding: .5rem .7rem; background: var(--paper); }
 .stat-grid dt { font-size: .75rem; color: var(--muted); font-weight: 700; }
 .stat-grid dd { margin: 0; font-weight: 800; font-size: 1rem; }
@@ -421,7 +421,7 @@ html[data-contrast="high"] .a11y-tts[aria-pressed="false"] { background: #FFE500
 }
 .news-actions h4 { margin: 0 0 .25rem; color: var(--warn); }
 .news-actions .check-list { margin: 0; }
-.news-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1rem; }
+.news-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem; }
 .news-card { margin: 0; display: flex; flex-direction: column; }
 .news-card h3 { font-size: 1.15rem; }
 .news-card .small { margin-top: auto; }
@@ -434,7 +434,7 @@ html[data-contrast="high"] .a11y-tts[aria-pressed="false"] { background: #FFE500
 .news-more-list time { font-size: .85rem; font-weight: 800; }
 
 /* 첫 화면: AI 추천 쉬운 말 확인 — 핵심 3개 버튼 (④) */
-.quick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; margin: .6rem 0 1rem; }
+.quick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1rem; margin: .6rem 0 1rem; }
 .quick-card {
   display: flex; flex-direction: column; gap: .25rem; min-height: 8.5rem;
   padding: 1.05rem 1rem; text-decoration: none;
@@ -461,8 +461,8 @@ html[data-contrast="high"] .a11y-tts[aria-pressed="false"] { background: #FFE500
   .a11y-btn { min-height: 3rem; padding: .4rem .6rem; font-size: .96rem; border-radius: 12px; }
   .a11y-contrast, .a11y-tts { flex: 1 1 auto; }
   .a11y-group-font .a11y-label { flex: 0 0 100%; min-width: 0; }
-  .a11y-group-font .a11y-fonts { flex: 1 1 100%; flex-wrap: nowrap; gap: .35rem; }
-  .a11y-font { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+  .a11y-group-font .a11y-fonts { flex: 1 1 100%; flex-wrap: wrap; gap: .35rem; }
+  .a11y-font { flex: 1 1 6.5rem; min-width: 0; white-space: nowrap; }
   .font-sample { display: none; }
   /* 첫 화면에는 아래 ‘AI 추천 쉬운 말 확인’에 큰 검색창이 있어 위쪽 작은 검색창은 숨긴다 */
   .site-nav-home .nav-search { display: none; }

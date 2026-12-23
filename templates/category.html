@@ -33,8 +33,8 @@
       {% endfor %}
     </ol>
     {% if cat.rankings|length > 10 %}
-    <details class="more-box">
-      <summary>11위부터 {{ cat.rankings|length }}위까지 더 보기</summary>
+    <div class="more-block">
+      <h3 class="more-title">11위부터 {{ cat.rankings|length }}위까지</h3>
       <ol class="rank-list" start="11">
         {% for r in cat.rankings[10:] %}
         <li class="rank-row">
@@ -49,7 +49,7 @@
         </li>
         {% endfor %}
       </ol>
-    </details>
+    </div>
     {% endif %}
     <p class="small">출처: <a href="{{ cat.source_url }}" target="_blank" rel="noopener">GenRank.com {{ cat.name_ko }}</a> · 측정 주 {{ cat.week_start }}</p>
   </section>
@@ -81,7 +81,7 @@
       <ul class="phone-list">
         {% for p in phones %}
         <li>
-          <a class="phone-btn" href="tel:{{ p.tel }}">☎ {{ p.label }} {{ p.number }}</a>
+          <a class="phone-btn" href="tel:{{ p.tel }}">☎ {% set pp = phone_parts(p.label, p.number) %}{% if pp.has_name %}{{ pp.name }} {% endif %}{{ pp.number }}</a>
           {% if p.note %}<span class="small muted">{{ p.note }}</span>{% endif %}
         </li>
         {% endfor %}

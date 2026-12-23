@@ -32,17 +32,18 @@
   </div>
 
   {% if s.signs %}
-  <details class="more-box">
-    <summary>이런 모습이면 의심해요 ({{ s.signs|length }}가지)</summary>
+  <div class="more-block">
+    <h3 class="more-title">이런 모습이면 의심해요 ({{ s.signs|length }}가지)</h3>
     <ul class="dot-list">
       {% for line in s.signs %}<li>{{ line }}</li>{% endfor %}
     </ul>
-  </details>
+  </div>
   {% endif %}
 
   <div class="phone-row big-phones" aria-label="확인·신고 전화">
     {% for p in s.phone_objs %}
-    <a class="phone-btn phone-btn-big" href="tel:{{ p.tel }}">☎ {{ p.label }} <strong>{{ p.number }}</strong></a>
+    {% set pp = phone_parts(p.label, p.number) %}
+    <a class="phone-btn phone-btn-big" href="tel:{{ p.tel }}">☎ {% if pp.has_name %}{{ pp.name }} {% endif %}<strong>{{ pp.number }}</strong></a>
     {% endfor %}
   </div>
   <p class="small muted">확인·신고 전화: {% for p in s.phone_objs %}<strong>{{ p.label }}</strong> — {{ p.note }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
@@ -57,8 +58,9 @@
   <h2 id="phones-h">꼭 외워 두면 좋은 전화번호</h2>
   <ul class="phone-list">
     {% for p in public_phones %}
+    {% set pp = phone_parts(p.label, p.number) %}
     <li>
-      <a class="phone-btn" href="tel:{{ p.number }}">☎ {{ p.label }} <strong>{{ p.number }}</strong></a>
+      <a class="phone-btn" href="tel:{{ p.number }}">☎ {% if pp.has_name %}{{ pp.name }} {% endif %}<strong>{{ pp.number }}</strong></a>
       <span class="small muted">{{ p.note }}</span>
     </li>
     {% endfor %}

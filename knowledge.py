@@ -34,6 +34,28 @@ def public_phone_by_number(k: dict, number: str) -> dict | None:
     return None
 
 
+def phone_parts(label: str | None, number: str | None) -> dict:
+    """전화 버튼에 쓸 이름과 번호. label에 번호가 이미 들어 있으면(예: ‘경찰 112’)
+    이름에서 번호를 떼어 내 ‘경찰 112’처럼 번호가 한 번만 찍히게 한다."""
+    label = (label or "").strip()
+    number = (number or "").strip()
+    digits = "".join(c for c in number if c.isdigit())
+    compact = "".join(c for c in label if c.isalnum()).lower()
+    if digits and digits in compact:
+        name = label.replace(number, " ").strip() if number else label
+        if digits in "".join(c for c in name if c.isdigit()):
+            name = name.replace(digits, " ").strip()
+        name = name.strip(" -·:/")
+        return {"name": name, "number": number, "has_name": bool(name)}
+    return {"name": label, "number": number, "has_name": bool(label)}
+
+
+def phone_display(label: str | None, number: str | None) -> str:
+    """텍스트용 전화 표기 — 번호가 한 번만 나오게 한다."""
+    p = phone_parts(label, number)
+    return f"{p['name']} {p['number']}".strip()
+
+
 def category_guide(k: dict, key: str | None) -> dict:
     base = (k.get("categories") or {}).get(key or "", {})
     return {

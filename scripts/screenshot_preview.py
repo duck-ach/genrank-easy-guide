@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""로컬 서버를 잠깐 띄워 화면 미리보기 스크린샷을 찍는다.
+"""로컬 서버를 잠깐 띄워 화면 미리보기 스크린샷과 GIF를 만든다.
 
 - Flask 앱을 임시 포트로 띄우고 Playwright(Chromium headless)로 접속해
-  첫 화면(데스크톱 전체·모바일 첫 화면), 고대비 모드, 질문·사기 주의보 화면을 찍어 저장한다.
+  첫 화면(데스크톱·모바일), 고대비 모드, 질문·사기 주의보 화면을 찍어 저장한다.
+- 접근성 모드 전환(preview-accessibility.gif)과 화면 이동(preview-flow.gif)을
+  움직이는 GIF로 저장한다. (Pillow 사용)
 - 실행: python scripts/screenshot_preview.py
 """
 from __future__ import annotations
 
+import io
 import sys
 import threading
 from pathlib import Path
@@ -16,11 +19,104 @@ sys.path.insert(0, str(ROOT))
 
 from werkzeug.serving import make_server  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
+from PIL import Image  # noqa: E402
 
 import app as app_module  # noqa: E402
 
 PORT = 5057
 BASE = f"http://127.0.0.1:{PORT}"
+GIF_SIZE = (390, 844)
+
+
+def _img(page, **kwargs) -> Image.Image:
+    return Image.open(io.BytesIO(page.screenshot(**kwargs))).convert("RGB")
+
+
+def _hold(frames: list, durations: list, img: Image.Image, ms: int):
+    frames.append(img)
+    durations.append(ms)
+
+
+def save_gif(frames: list, durations: list, path: Path):
+    if not frames:
+        return
+    """GIF 저장 — 프레임 수와 색 수를 줄여 2~4MB 안에 들어오게 한다."""
+    colors = 128 if len(frames) > 30 else 160
+    pal = []
+    for f in frames:
+        im = f.convert("RGB")
+        if im.size != GIF_SIZE:
+            im = im.resize(GIF_SIZE, Image.LANCZOS)
+        pal.append(im.convert("P", palette=Image.ADAPTIVE, colors=colors))
+    pal[0].save(path, save_all=True, append_images=pal[1:], duration=durations, loop=0, optimize=True, disposal=2)
+    print(f"GIF {path.name} -> {path.stat().st_size / (1024 * 1024):.2f} MB / {len(pal)} frames")
+
+
+def make_accessibility_gif(browser) -> Path:
+    """기본 화면 → 큰 글씨(아주 크게 28px) → 고대비 모드 전환."""
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, is_mobile=True, has_touch=True)
+    page = ctx.new_page()
+    page.goto(BASE + "/", wait_until="networkidle")
+    frames, durations = [], []
+
+    normal = _img(page)
+    _hold(frames, durations, normal, 1500)
+
+    page.click('[data-font-set="large"]')
+    page.wait_for_timeout(350)
+    _hold(frames, durations, _img(page), 1300)
+
+    page.click('[data-font-set="xlarge"]')
+    page.wait_for_timeout(350)
+    _hold(frames, durations, _img(page), 1600)
+
+    page.click("#contrast-toggle")
+    page.wait_for_timeout(350)
+    _hold(frames, durations, _img(page), 2200)
+
+    ctx.close()
+    out = ROOT / "preview-accessibility.gif"
+    save_gif(frames, durations, out)
+    return out
+
+
+def make_flow_gif(browser) -> Path:
+    """메인 → 사기 주의보 → 질문 답변(쉬운 말 + 원래 말) 이동."""
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, is_mobile=True, has_touch=True)
+    page = ctx.new_page()
+    frames, durations = [], []
+
+    page.goto(BASE + "/", wait_until="networkidle")
+    home_top = _img(page)
+    _hold(frames, durations, home_top, 1300)
+
+    # ② 오늘 꼭 조심하세요 아래 사기 주의보 3종 요약으로 스크롤
+    page.locator('a[href="/scam-guide"].btn-warn').scroll_into_view_if_needed()
+    page.wait_for_timeout(250)
+    _hold(frames, durations, _img(page), 1200)
+
+    # 사기 주의보 화면
+    page.goto(BASE + "/scam-guide", wait_until="networkidle")
+    _hold(frames, durations, _img(page), 1500)
+
+    # 사기 유형 1 카드 — ‘이런 모습이면 의심해요’와 확인·신고 전화
+    page.locator(".scam-detail").first.scroll_into_view_if_needed()
+    page.wait_for_timeout(250)
+    _hold(frames, durations, _img(page), 1500)
+
+    # 질문 화면 — AI 6곳의 답변을 쉬운 말로 풀어 놓은 화면
+    page.goto(BASE + "/question/telecom-best-general-5", wait_until="networkidle")
+    _hold(frames, durations, _img(page), 1200)
+
+    # 첫 AI 답변 카드 — 쉬운 말 문장 + ‘AI가 한 원래 말’
+    page.locator(".answer-card").first.scroll_into_view_if_needed()
+    page.wait_for_timeout(250)
+    _hold(frames, durations, _img(page), 2000)
+
+    ctx.close()
+    out = ROOT / "preview-flow.gif"
+    save_gif(frames, durations, out)
+    return out
 
 
 def main():
@@ -53,6 +149,17 @@ def main():
             shots.append("preview-contrast.png")
             page.click("#contrast-toggle")
             page.click('[data-font-set="normal"]')
+
+            # 1-c) 질문 화면 (데스크톱 첫 화면) + AI 답변 카드
+            resp = page.goto(BASE + "/question/telecom-best-general-5", wait_until="networkidle")
+            print("GET /question/telecom-best-general-5 ->", resp.status)
+            page.screenshot(path=str(ROOT / "preview-question-desktop-top.png"), full_page=False)
+            shots.append("preview-question-desktop-top.png")
+            card = page.locator(".answer-card").first
+            card.scroll_into_view_if_needed()
+            page.wait_for_timeout(200)
+            card.screenshot(path=str(ROOT / "preview-answer-card.png"))
+            shots.append("preview-answer-card.png")
             ctx.close()
 
             # 2) 모바일 첫 화면 (390x844, 첫 화면 + 전체)
@@ -68,15 +175,23 @@ def main():
             # 3) 질문 화면 (쉬운 말 풀이) — 모바일
             resp = page.goto(BASE + "/question/telecom-best-general-5", wait_until="networkidle")
             print("GET /question/telecom-best-general-5 ->", resp.status)
+            page.screenshot(path=str(ROOT / "preview-question-top.png"), full_page=False)
+            shots.append("preview-question-top.png")
             page.screenshot(path=str(ROOT / "preview-question-mobile.png"), full_page=True)
             shots.append("preview-question-mobile.png")
 
             # 4) 사기 주의보 — 모바일
             resp = page.goto(BASE + "/scam-guide", wait_until="networkidle")
             print("GET /scam-guide ->", resp.status)
+            page.screenshot(path=str(ROOT / "preview-scam-top.png"), full_page=False)
+            shots.append("preview-scam-top.png")
             page.screenshot(path=str(ROOT / "preview-scam-mobile.png"), full_page=True)
             shots.append("preview-scam-mobile.png")
             ctx.close()
+
+            # 5) 움직이는 GIF 2종
+            shots.append(make_accessibility_gif(browser).name)
+            shots.append(make_flow_gif(browser).name)
 
             browser.close()
     finally:

@@ -68,7 +68,7 @@
       <ul class="phone-list">
         {% for p in guide.phones %}
         <li>
-          <a class="phone-btn" href="tel:{{ p.number|replace('-', '')|replace(' ', '') }}">☎ {{ p.label }} {{ p.number }}</a>
+          <a class="phone-btn" href="tel:{{ p.number|replace('-', '')|replace(' ', '') }}">☎ {% set pp = phone_parts(p.label, p.number) %}{% if pp.has_name %}{{ pp.name }} {% endif %}{{ pp.number }}</a>
           {% if p.note %}<span class="small muted">{{ p.note }}</span>{% endif %}
           {% if p.source %}<span class="small muted">확인: <a href="{{ p.source }}" target="_blank" rel="noopener">공식 안내</a></span>{% endif %}
         </li>

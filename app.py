@@ -55,6 +55,7 @@ app = Flask(__name__)
 app.config["JSON_AS_ASCII"] = False
 app.jinja_env.trim_blocks = True
 app.jinja_env.lstrip_blocks = True
+app.jinja_env.globals["phone_parts"] = knowledge.phone_parts
 
 _snapshot_cache: dict = {"mtime": None, "data": None}
 _scam_news_cache: dict = {"mtime": None, "data": None}
@@ -277,7 +278,7 @@ def family_text_for_category(cat: dict, guide: dict, phones: list[dict]) -> str:
     if cautions:
         lines.append("꼭 확인할 것: " + cautions[0])
     if phones:
-        lines.append("공식 번호: " + " · ".join(f"{p['label']} {p['number']}" for p in phones[:3]))
+        lines.append("공식 번호: " + " · ".join(knowledge.phone_display(p['label'], p['number']) for p in phones[:3]))
     lines.append("계약·결제 전에 꼭 가족과 함께 확인해 주세요.")
     lines.append(LINK_CAUTION_LINE)
     lines.append(f"출처: GenRank.com (측정 주 {cat.get('week_start') or ''})")
@@ -291,7 +292,7 @@ def family_text_for_brand(brand: dict, guide: dict) -> str:
     if guide.get("cautions"):
         lines.append("꼭 확인할 것: " + guide["cautions"][0])
     if guide.get("phones"):
-        lines.append("공식 번호: " + " · ".join(f"{p['label']} {p['number']}" for p in guide["phones"]))
+        lines.append("공식 번호: " + " · ".join(knowledge.phone_display(p['label'], p['number']) for p in guide["phones"]))
     lines.append(LINK_CAUTION_LINE)
     lines.append(f"출처: GenRank.com (측정 주 {brand.get('week_start') or ''})")
     return "\n".join(lines)

@@ -165,11 +165,7 @@
           if (speakingBtn === btn) { stopSpeaking(); return; }
           var target = document.querySelector(btn.getAttribute("data-tts-target"));
           if (!target) return;
-          // 원래 말 보기(접힌 부분)는 빼고 읽는다.
-          var clone = target.cloneNode(true);
-          var details = clone.querySelectorAll("details");
-          for (var d = 0; d < details.length; d++) details[d].remove();
-          startSpeaking(clone.innerText || clone.textContent, btn);
+          startSpeaking(target.innerText || target.textContent, btn);
         });
       })(answerBtns[i]);
     }

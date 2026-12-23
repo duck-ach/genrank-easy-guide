@@ -120,7 +120,7 @@ class PageTests(unittest.TestCase):
             self.assertEqual(r.status_code, 200, slug)
             self.assertIn("쉬운 말로 풀었어요", html)
             self.assertIn("이 답변 듣기", html)
-            self.assertIn("AI가 한 원래 말 보기", html)
+            self.assertIn("AI가 한 원래 말", html)
             self.assertIn("가족에게 확인 부탁하기", html)
             self.assertIn("GenRank.com", html)
 
@@ -174,6 +174,40 @@ class PageTests(unittest.TestCase):
         self.assertIn("짧은 주소(bit.ly 등)", html)
         self.assertIn("원격제어 앱", html)
         self.assertIn("100% 사기일 수 있어요", html)
+        # 토글 없이 ‘이런 모습이면 의심해요’가 처음부터 보인다
+        self.assertIn("이런 모습이면 의심해요", html)
+        self.assertNotIn("<details", html)
+        self.assertNotIn("<summary", html)
+        # 번호가 두 번 찍히지 않는다
+        for n in ["112", "1332", "118", "119", "129", "1397", "109", "1339"]:
+            self.assertNotIn(f"{n} {n}", html)
+            self.assertNotIn(f"{n}</strong> {n}", html)
+        self.assertIn(">☎ 경찰 <strong>112</strong></a>", html)
+
+    def test_no_details_or_summary_toggles_anywhere(self):
+        paths = [
+            "/", "/scam-guide", "/glossary", "/about",
+            "/category/services-financial-banks", "/category/services-telecom-mvno",
+            "/question/telecom-best-general-5",
+            "/question/financial-payments-best-general-2",
+            "/brand/카카오뱅크", "/brand/119", "/brand/응급의료포털",
+        ]
+        for path in paths:
+            html = self.get(path).get_data(as_text=True)
+            self.assertNotIn("<details", html, path)
+            self.assertNotIn("<summary", html, path)
+
+    def test_phone_numbers_never_duplicated(self):
+        # ‘119’처럼 이름이 곧 번호인 경우에도 ‘119 119’로 찍히지 않는다
+        for path in ["/brand/119", "/brand/응급의료포털"]:
+            html = self.get(path).get_data(as_text=True)
+            self.assertNotIn("119 119", html, path)
+            self.assertIn("tel:119", html, path)
+        # 모든 주요 화면에서 같은 번호가 바로 이어서 두 번 나오지 않는다
+        for path in ["/scam-guide", "/category/services-financial-banks", "/question/telecom-best-general-5"]:
+            html = self.get(path).get_data(as_text=True)
+            text = re.sub(r"<[^>]+>", " ", html)
+            self.assertIsNone(re.search(r"(?<!\d)(\d{2,4})\s+\1(?!\d)", text), path)
 
     def test_link_warning_on_key_pages(self):
         paths = [
@@ -425,6 +459,31 @@ class EasyEngineTests(unittest.TestCase):
             for s in m["sentences"]:
                 self.assertTrue(s["easy"])
                 self.assertLessEqual(len(s["easy"]), 100)
+
+
+class ReadmeAndPhonePartsTests(unittest.TestCase):
+    def test_readme_has_no_toggles_and_images_exist(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        lower = readme.lower()
+        self.assertNotIn("<details", lower)
+        self.assertNotIn("<summary", lower)
+        imgs = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", readme)
+        self.assertTrue(imgs)
+        for src in imgs:
+            self.assertTrue((ROOT / src).is_file(), src)
+        self.assertIn("preview-accessibility.gif", readme)
+        self.assertIn("preview-flow.gif", readme)
+
+    def test_phone_parts_avoid_duplicate_number(self):
+        p = knowledge.phone_parts("경찰 112", "112")
+        self.assertEqual(p["name"], "경찰")
+        self.assertEqual(p["number"], "112")
+        p = knowledge.phone_parts("119", "119")
+        self.assertEqual(p["name"], "")
+        self.assertFalse(p["has_name"])
+        p = knowledge.phone_parts("카카오뱅크 고객센터", "1599-3333")
+        self.assertEqual(p["name"], "카카오뱅크 고객센터")
+        self.assertEqual(knowledge.phone_display("SK 7모바일 고객센터", "1599-0999"), "SK 7모바일 고객센터 1599-0999")
 
 
 if __name__ == "__main__":
