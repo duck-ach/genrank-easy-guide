@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-head">
+  <p class="eyebrow">찾아보기</p>
+  <h1>{% if query %}‘{{ query }}’ 검색 결과{% else %}무엇을 찾으세요?{% endif %}</h1>
+  <form class="hero-search" action="/search" method="get" role="search">
+    <label for="search-q">궁금한 말을 적어 보세요 (질문·분야·서비스 이름)</label>
+    <div class="search-row">
+      <input id="search-q" name="q" type="search" value="{{ query }}" placeholder="예: 알뜰폰, 노안, 신용대출">
+      <button type="submit" class="btn btn-primary">찾기</button>
+    </div>
+  </form>
+</header>
+
+{% if query %}
+  {% if results %}
+  <p class="muted">{{ results|length }}개를 찾았어요.</p>
+  <ul class="q-list">
+    {% for it in results %}
+    <li>
+      <a href="{{ it.url }}">
+        <span class="q-text">
+          {% if it.type == 'category' %}<span class="chip">분야</span>{% elif it.type == 'question' %}<span class="chip">질문</span>{% else %}<span class="chip">서비스</span>{% endif %}
+          {{ it.title }}
+        </span>
+        <span class="q-sub">{{ it.sub }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <section class="card empty-box" aria-labelledby="empty-h">
+    <h2 id="empty-h">‘{{ query }}’에 맞는 결과를 찾지 못했어요</h2>
+    <p>글자를 조금 줄이거나 다른 말로 검색해 보세요. 분야별로 찾아도 좋아요.</p>
+    <ul class="q-list">
+      {% for q in feats %}
+      <li><a href="/question/{{ q.slug }}"><span class="q-text">{{ q.text }}</span></a></li>
+      {% endfor %}
+    </ul>
+    <p><a class="btn" href="/">홈으로 돌아가기</a></p>
+  </section>
+  {% endif %}
+{% else %}
+  <section class="card">
+    <h2>이런 말로 찾아보세요</h2>
+    <ul class="q-list">
+      {% for q in feats %}
+      <li><a href="/question/{{ q.slug }}"><span class="q-text">{{ q.text }}</span></a></li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}
+
+{% endblock %}

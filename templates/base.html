@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko" data-font="normal" data-contrast="normal">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_title }}</title>
+  <meta name="description" content="{{ page_description }}">
+  {% if no_index %}<meta name="robots" content="noindex,follow">{% else %}<meta name="robots" content="index,follow">{% endif %}
+  <link rel="canonical" href="{{ canonical_url }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ SITE_NAME }}">
+  <meta property="og:title" content="{{ page_title }}">
+  <meta property="og:description" content="{{ page_description }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta property="og:image" content="{{ og_image_url }}">
+  <meta property="og:image:alt" content="{{ SITE_NAME }} — AI가 추천한 곳을 쉬운 말로 풀어 드려요">
+  <meta property="og:locale" content="ko_KR">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ page_title }}">
+  <meta name="twitter:description" content="{{ page_description }}">
+  <meta name="twitter:image" content="{{ og_image_url }}">
+  <meta name="theme-color" content="#FBF6EA">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230B5D3B'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23FFF6DC' font-family='sans-serif' font-weight='bold'%3E%EC%86%90%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  {% if not no_index %}
+  <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "WebPage", "name": page_title, "description": page_description, "url": canonical_url, "inLanguage": "ko", "isPartOf": {"@type": "WebSite", "name": SITE_NAME, "url": SITE_URL}} | tojson }}</script>
+  {% endif %}
+  {% block head %}{% endblock %}
+</head>
+<body>
+<a class="skip-link" href="#main">본문으로 바로 가기</a>
+
+<header class="site-header">
+  <div class="wrap header-top">
+    <a class="brand" href="/" aria-label="{{ SITE_NAME }} 홈으로">
+      <span class="brand-mark" aria-hidden="true">손</span>
+      <span class="brand-text">
+        <strong>{{ SITE_NAME }}</strong>
+        <small>AI 추천을 어르신 눈높이로 · 출처 GenRank.com</small>
+      </span>
+    </a>
+    {% if not hide_header_tools %}
+    <div class="tools" role="group" aria-label="화면 보기 설정">
+      <div class="tool-group" role="group" aria-label="글자 크기 조절">
+        <span class="tool-label">글자 크기</span>
+        <button type="button" class="tool-btn" data-font-set="normal" aria-pressed="true">보통</button>
+        <button type="button" class="tool-btn" data-font-set="large" aria-pressed="false">크게</button>
+        <button type="button" class="tool-btn" data-font-set="xlarge" aria-pressed="false">아주 크게</button>
+      </div>
+      <button type="button" class="tool-btn" id="contrast-toggle" aria-pressed="false">고대비 켜기</button>
+      <button type="button" class="tool-btn tts-main" id="tts-page" aria-pressed="false" data-tts-default="1">이 화면 소리로 듣기</button>
+    </div>
+    {% endif %}
+  </div>
+  <nav class="site-nav{% if hide_header_tools %} site-nav-home{% endif %}" aria-label="주요 메뉴">
+    <div class="wrap nav-inner">
+      <a href="/" {% if active_path == '/' %}aria-current="page"{% endif %}>홈</a>
+      <a href="/scam-guide" {% if active_path == '/scam-guide' %}aria-current="page"{% endif %}>사기 주의보</a>
+      <a href="/glossary" {% if active_path == '/glossary' %}aria-current="page"{% endif %}>쉬운 말 사전</a>
+      <a href="/about" {% if active_path == '/about' %}aria-current="page"{% endif %}>자료 안내</a>
+      <form class="nav-search" action="/search" method="get" role="search">
+        <label class="sr-only" for="nav-q">검색어</label>
+        <input id="nav-q" name="q" type="search" placeholder="궁금한 말로 찾기" value="{{ request.args.get('q', '') }}">
+        <button type="submit">찾기</button>
+      </form>
+    </div>
+  </nav>
+</header>
+
+<div id="tts-status" class="sr-only" role="status" aria-live="polite"></div>
+<div id="loading-note" class="loading-note" role="status" aria-live="polite" hidden>화면을 불러오는 중이에요. 잠시만 기다려 주세요.</div>
+
+<main id="main" class="wrap" tabindex="-1">
+  {% if data_status and data_status.ok and data_status.stale %}
+  <div class="banner banner-amber" role="status">
+    <strong>오래된 자료예요.</strong> 마지막 측정 주는 {{ data_status.week_start }}이고, 오늘과 {{ data_status.age_days }}일 차이예요. 새 자료가 올라오면 다시 받아 옵니다.
+  </div>
+  {% endif %}
+  {% if data_status and data_status.last_error %}
+  <div class="banner banner-amber" role="status">
+    <strong>새 자료를 다 받지 못했어요.</strong> GenRank.com에 다시 요청하다 문제가 생겨, 마지막으로 받아 둔 자료를 보여 드려요. ({{ data_status.last_error.path }})
+  </div>
+  {% endif %}
+  {% if slow_state %}
+  <div class="banner banner-amber" role="status">
+    <strong>응답이 조금 늦었어요.</strong> 자료를 불러오는 데 시간이 걸렸지만, 보여 드리는 내용은 같아요.
+  </div>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <p class="footer-source">
+      <strong>자료 출처: GenRank.com</strong> · 측정 주 {{ week_start or '—' }} · 방법론 v{{ meta.methodology_version or '—' }}
+      · <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener">GenRank.com에서 직접 보기</a>
+    </p>
+    <p class="footer-note">
+      이 화면은 GenRank.com 개발·영상 공모전 2027 출품용 프로토타입이며, GenRank.com의 공식 서비스가 아닙니다.
+      AI가 한 말은 틀릴 수 있어요. 돈을 보내기 전에 꼭 공식 번호로 다시 확인하세요.
+      공식 전화번호는 2026-12-23에 각 기관·회사 공식 안내에서 확인했어요.
+    </p>
+    <p class="footer-links">
+      <a href="/scam-guide">사기 주의보</a> · <a href="/glossary">쉬운 말 사전</a> · <a href="/about">자료 안내</a> · <a href="/sitemap.xml">사이트맵</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

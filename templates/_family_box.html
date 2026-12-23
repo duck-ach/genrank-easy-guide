@@ -1,0 +1,13 @@
+{% if family_text %}
+<section class="family-box card" aria-labelledby="family-h-{{ anchor }}">
+  <h2 id="family-h-{{ anchor }}">자녀·가족에게 확인 부탁하기</h2>
+  <p class="muted">아래 문구를 복사해서 문자나 카카오톡으로 보내 보세요. 혼자 결정하지 않아도 돼요.</p>
+  <label class="sr-only" for="family-text-{{ anchor }}">가족에게 보낼 문구</label>
+  <textarea id="family-text-{{ anchor }}" class="family-text" readonly rows="8">{{ family_text }}</textarea>
+  <div class="btn-row">
+    <button type="button" class="btn btn-primary" data-copy-target="#family-text-{{ anchor }}" data-feedback="#copy-feedback-{{ anchor }}">문구 복사하기</button>
+    <a class="btn" href="{{ sms_link }}">문자로 보내기</a>
+  </div>
+  <p class="copy-feedback" id="copy-feedback-{{ anchor }}" role="status" aria-live="polite"></p>
+</section>
+{% endif %}

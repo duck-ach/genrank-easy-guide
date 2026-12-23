@@ -1,0 +1,402 @@
+"""손주처럼 쉬운 AI 안내소 — 기본 검증 테스트 (unittest).
+
+실행: python -m unittest discover -s tests -v
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+import app as app_module  # noqa: E402
+import easy  # noqa: E402
+import knowledge  # noqa: E402
+
+SNAP = json.loads((ROOT / "data" / "genrank-snapshot.json").read_text(encoding="utf-8"))
+KB = knowledge.load_knowledge()
+
+
+class PageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        app_module.app.testing = True
+        cls.client = app_module.app.test_client()
+
+    def get(self, path):
+        return self.client.get(path)
+
+    # --- 첫 화면 -----------------------------------------------------------
+    def test_home(self):
+        r = self.get("/")
+        html = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("손주처럼 쉬운 AI 안내소", html)
+        self.assertIn('property="og:image"', html)
+        self.assertIn("/static/og-image.png", html)
+        self.assertIn("application/ld+json", html)
+        self.assertIn('<link rel="canonical"', html)
+        self.assertIn("측정 주", html)
+        self.assertIn("출처: GenRank.com", html)
+        self.assertIn("이 화면 소리로 듣기", html)
+        self.assertIn("고대비 켜기", html)
+        self.assertIn("data-font-set=\"xlarge\"", html)
+        self.assertIn("AI 시대, 요즘 유행하는 사기 주의보", html)
+
+    def test_home_order_and_accessibility_bar(self):
+        html = self.get("/").get_data(as_text=True)
+        # ① 접근성 바 → ② 최신 사기 뉴스 → ③ AI 사기 주의보 → ④ AI 추천 쉬운 말 확인
+        i_bar = html.index("a11y-bar")
+        i_news = html.index("news-section")
+        i_scam = html.index('id="scam-h"')
+        i_quick = html.index('id="quick-h"')
+        self.assertLess(i_bar, i_news)
+        self.assertLess(i_news, i_scam)
+        self.assertLess(i_scam, i_quick)
+        self.assertIn("글씨가 작거나 화면이 어두우면 여기를 눌러 주세요", html)
+        self.assertIn('id="contrast-toggle"', html)
+        self.assertIn('id="tts-page"', html)
+        # 첫 화면에서는 머리말의 작은 도구 버튼을 빼고 큰 바 하나만 보여 준다
+        self.assertNotIn('class="tools"', html)
+
+    def test_home_scam_news(self):
+        html = self.get("/").get_data(as_text=True)
+        self.assertIn("오늘 꼭 조심하세요", html)
+        self.assertIn("한국신용카드결제 해킹", html)
+        self.assertIn("2026.12.23", html)
+        self.assertIn(app_module.relative_day_label("2026-12-23"), html)
+        self.assertIn(app_module.relative_day_label("2026-12-22"), html)
+        self.assertIn("이렇게 하세요 (3가지)", html)
+        self.assertEqual(html.count("이렇게 하세요 (3가지)"), 4)  # 첫 화면에 크게 보여 주는 4건
+        self.assertIn("https://www.yna.co.kr/view/AKR20261223165100017", html)
+        self.assertIn("그 밖의 최근 소식", html)
+
+    def test_home_quick_links_three(self):
+        html = self.get("/").get_data(as_text=True)
+        for label in ["은행·금융", "통신·알뜰폰", "간편결제"]:
+            self.assertIn(label, html)
+        for href in ["/category/services-financial-banks", "/category/services-telecom-mvno", "/category/services-financial-payments"]:
+            self.assertIn(f'href="{href}"', html)
+        self.assertEqual(html.count('class="quick-card"'), 3)
+        self.assertIn('action="/search"', html)
+        # 사기 주의보 3종 요약과 /scam-guide 연결
+        self.assertIn("AI로 만든 가짜 사진·영상 광고", html)
+        self.assertIn("AI 목소리 사칭", html)
+        self.assertIn("AI 추천 1위 사칭 스미싱", html)
+        self.assertIn('href="/scam-guide"', html)
+
+    def test_home_removed_old_sections(self):
+        html = self.get("/").get_data(as_text=True)
+        self.assertNotIn("분야별로 보기", html)
+        self.assertNotIn("지금 자주 묻는 질문", html)
+        self.assertNotIn("이 안내소는 이렇게 일해요", html)
+        self.assertNotIn('class="cat-grid"', html)
+        self.assertNotIn('class="q-list"', html)
+
+    # --- 카테고리 ---------------------------------------------------------
+    def test_all_categories(self):
+        for key in SNAP["categories"]:
+            r = self.get(f"/category/{key}")
+            html = r.get_data(as_text=True)
+            self.assertEqual(r.status_code, 200, key)
+            self.assertIn(SNAP["categories"][key]["easy_name"], html)
+            self.assertIn("GenRank.com", html)
+            self.assertIn("가족에게 확인 부탁하기", html)
+
+    def test_category_unknown_is_404(self):
+        r = self.get("/category/no-such-category")
+        self.assertEqual(r.status_code, 404)
+        self.assertIn("찾으시는 화면을 찾지 못했어요", r.get_data(as_text=True))
+
+    # --- 질문 -------------------------------------------------------------
+    def test_all_questions(self):
+        for slug, q in SNAP["questions"].items():
+            r = self.get(f"/question/{slug}")
+            html = r.get_data(as_text=True)
+            self.assertEqual(r.status_code, 200, slug)
+            self.assertIn("쉬운 말로 풀었어요", html)
+            self.assertIn("이 답변 듣기", html)
+            self.assertIn("AI가 한 원래 말 보기", html)
+            self.assertIn("가족에게 확인 부탁하기", html)
+            self.assertIn("GenRank.com", html)
+
+    def test_question_unknown_is_404(self):
+        self.assertEqual(self.get("/question/nope").status_code, 404)
+
+    def test_question_has_phone_links_and_source_link(self):
+        r = self.get("/question/telecom-best-general-5")
+        html = r.get_data(as_text=True)
+        self.assertIn("tel:18995000", html)  # KT M모바일 1899-5000
+        self.assertIn("tel:15990999", html)  # SK 7모바일 1599-0999
+        self.assertIn("https://www.genrank.com/ko-kr/q/telecom-best-general-5", html)
+        self.assertIn("측정 주", html)
+
+    def test_scam_related_question_note(self):
+        r = self.get("/question/financial-payments-best-general-2")
+        html = r.get_data(as_text=True)
+        self.assertIn("먼저 읽어 주세요", html)
+        self.assertIn("가게 주인", html)
+
+    # --- 브랜드 -----------------------------------------------------------
+    def test_brand_pages(self):
+        for slug in ["카카오뱅크", "naver-pay", "신한카드-mr-life", "서울아산병원", "kb-리브모바일"]:
+            r = self.get(f"/brand/{slug}")
+            html = r.get_data(as_text=True)
+            self.assertEqual(r.status_code, 200, slug)
+            self.assertIn("사기·주의 포인트", html)
+            self.assertIn("GenRank.com", html)
+        html = self.get("/brand/카카오뱅크").get_data(as_text=True)
+        self.assertIn("tel:15993333", html)  # 카카오뱅크 1599-3333
+        self.assertIn("1599-3333", html)
+
+    def test_brand_unknown_is_404(self):
+        self.assertEqual(self.get("/brand/없는브랜드").status_code, 404)
+
+    # --- 사기 주의보 ------------------------------------------------------
+    def test_scam_guide(self):
+        r = self.get("/scam-guide")
+        html = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("AI로 만든 가짜 사진·영상 광고", html)
+        self.assertIn("AI 목소리 사칭", html)
+        self.assertIn("AI 추천 1위 사칭 스미싱", html)
+        self.assertIn("이렇게 확인하세요 (딱 3줄)", html)
+        self.assertIn("절대 하지 마세요", html)
+        self.assertIn('href="tel:112"', html)
+        self.assertIn('href="tel:1332"', html)
+        self.assertIn('href="tel:118"', html)
+
+    # --- 검색 -------------------------------------------------------------
+    def test_search(self):
+        r = self.get("/search?q=" + "알뜰폰")
+        html = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("알뜰폰", html)
+        self.assertIn("질문", html)
+
+    def test_search_empty_state(self):
+        r = self.get("/search?q=zzzzqqqq")
+        html = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("결과를 찾지 못했어요", html)
+        self.assertIn("홈으로 돌아가기", html)
+
+    # --- 그 밖의 화면 -----------------------------------------------------
+    def test_glossary(self):
+        r = self.get("/glossary")
+        html = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        for term in ["비대면", "핀테크", "앱테크", "약정", "오픈뱅킹", "실손", "공인인증서"]:
+            self.assertIn(term, html)
+
+    def test_about(self):
+        r = self.get("/about")
+        html = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("/categories/{key}/rankings", html)
+        self.assertIn("/questions/{slug}/results", html)
+        self.assertIn("출처: GenRank.com", html)
+        self.assertIn("data/scam-news.json", html)
+        self.assertIn("fetch_scam_news.py", html)
+
+    def test_robots_sitemap_healthz(self):
+        r = self.get("/robots.txt")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("Sitemap:", r.get_data(as_text=True))
+        r = self.get("/sitemap.xml")
+        xml = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("<urlset", xml)
+        self.assertIn("/category/services-financial-banks", xml)
+        self.assertIn("/question/telecom-best-general-5", xml)
+        r = self.get("/healthz")
+        self.assertEqual(r.status_code, 200)
+        payload = json.loads(r.get_data(as_text=True))
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["categories"], 11)
+
+    def test_slow_state_demo(self):
+        r = self.get("/?slow=1")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("응답이 조금 늦었어요", r.get_data(as_text=True))
+
+
+class DataTests(unittest.TestCase):
+    def test_scam_news_file(self):
+        data = json.loads((ROOT / "data" / "scam-news.json").read_text(encoding="utf-8"))
+        items = data["items"]
+        self.assertGreaterEqual(len(items), 4)
+        self.assertTrue(data["updated_at"].startswith("2026-12-23"))
+        for it in items:
+            self.assertEqual(len(it["actions"]), 3, it["id"])
+            self.assertTrue(it["summary"], it["id"])
+            self.assertRegex(it["date"], r"^\d{4}-\d{2}-\d{2}$")
+            self.assertTrue(it["source"]["url"].startswith("http"), it["id"])
+            self.assertTrue(it["source"]["outlet"], it["id"])
+        dates = [it["date"] for it in items]
+        self.assertEqual(dates, sorted(dates, reverse=True))
+        self.assertEqual(dates[0], "2026-12-23")
+        kinds = {it["kind"] for it in items}
+        self.assertTrue({"개인정보유출", "스미싱", "보이스피싱"} <= kinds, kinds)
+
+    def test_relative_day_label(self):
+        from datetime import date
+        self.assertEqual(app_module.relative_day_label("2026-12-23", date(2026, 12, 23)), "2026.12.23 · 오늘")
+        self.assertEqual(app_module.relative_day_label("2026-12-22", date(2026, 12, 23)), "2026.12.22 · 어제")
+        self.assertEqual(app_module.relative_day_label("2026-12-13", date(2026, 12, 23)), "2026.12.13 · 10일 전")
+
+    def test_scam_news_loader_missing_file(self):
+        old = app_module.SCAM_NEWS_PATH
+        try:
+            app_module.SCAM_NEWS_PATH = ROOT / "data" / "no-such-scam-news.json"
+            app_module._scam_news_cache.update({"mtime": None, "data": None})
+            view = app_module.scam_news_view()
+            self.assertIsNone(view["lead"])
+            self.assertEqual(view["count"], 0)
+        finally:
+            app_module.SCAM_NEWS_PATH = old
+            app_module._scam_news_cache.update({"mtime": None, "data": None})
+
+    def test_healthz_reports_scam_news(self):
+        app_module.app.testing = True
+        payload = json.loads(app_module.app.test_client().get("/healthz").get_data(as_text=True))
+        self.assertGreaterEqual(payload["scam_news"], 4)
+        self.assertTrue(payload["scam_news_updated_at"].startswith("2026-12-23"))
+
+    def test_scam_news_fetch_script_helpers(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import fetch_scam_news as fsn  # noqa: E402
+        self.assertEqual(fsn.classify("택배·교통범칙금 사칭 스미싱 소비자경보"), "스미싱")
+        self.assertEqual(fsn.classify("'셀프 감금' 보이스피싱 사례"), "보이스피싱")
+        self.assertEqual(fsn.classify("한국신용카드결제 해킹으로 카드번호 유출"), "개인정보유출")
+        self.assertEqual(fsn.clean_title("어떤 기사 - 연합뉴스", "연합뉴스"), "어떤 기사")
+        self.assertEqual(len(fsn.ACTION_RULES["스미싱"]), 3)
+        self.assertEqual(len(fsn.ACTION_RULES["보이스피싱"]), 3)
+        self.assertEqual(len(fsn.ACTION_RULES["개인정보유출"]), 3)
+
+    def test_snapshot_meta(self):
+        meta = SNAP["meta"]
+        self.assertEqual(meta["source"], "GenRank.com")
+        self.assertEqual(meta["week_start"], "2026-12-20")
+        self.assertEqual(meta["category_count"], 11)
+        self.assertGreaterEqual(meta["question_count"], 70)
+        self.assertEqual(meta["language"], "ko")
+
+    def test_snapshot_categories_have_rankings_and_questions(self):
+        for key, cat in SNAP["categories"].items():
+            self.assertGreater(len(cat["rankings"]), 0, key)
+            self.assertGreater(len(cat["questions"]), 0, key)
+            self.assertEqual(cat["week_start"], "2026-12-20", key)
+            self.assertTrue(cat["source_url"].startswith("https://www.genrank.com/ko-kr/c/"), key)
+
+    def test_question_has_answers_and_attribution(self):
+        for slug, q in SNAP["questions"].items():
+            self.assertGreater(len(q["responses"]), 0, slug)
+            self.assertEqual(q["week_start"], "2026-12-20", slug)
+            self.assertTrue(q["source_url"].startswith("https://www.genrank.com/ko-kr/q/"), slug)
+
+    def test_knowledge_phones_are_verified_shape(self):
+        for slug, b in KB["brands"].items():
+            for p in b.get("phones", []):
+                digits = re.sub(r"\D", "", p["number"])
+                self.assertTrue(2 <= len(digits) <= 12, (slug, p))
+                self.assertTrue(p.get("source", "").startswith("http"), (slug, p))
+
+    def test_known_phone_numbers(self):
+        kb = KB["brands"]
+        self.assertEqual(kb["카카오뱅크"]["phones"][0]["number"], "1599-3333")
+        self.assertEqual(kb["토스뱅크"]["phones"][0]["number"], "1661-7654")
+        self.assertEqual(kb["kb국민은행"]["phones"][0]["number"], "1588-9999")
+        self.assertEqual(kb["케이뱅크"]["phones"][0]["number"], "1522-1000")
+        self.assertEqual(kb["naver-pay"]["phones"][0]["number"], "1588-3819")
+        self.assertEqual(kb["카카오페이"]["phones"][0]["number"], "1644-7405")
+        self.assertEqual(kb["sk텔레콤"]["phones"][0]["number"], "1599-0011")
+        self.assertEqual(kb["kt-m모바일"]["phones"][0]["number"], "1899-5000")
+        self.assertEqual(kb["서울아산병원"]["phones"][0]["number"], "1688-7575")
+
+    def test_brand_family_resolution(self):
+        info, key = knowledge.resolve_brand(KB, "신한카드-mr-life", "신한카드 Mr.Life")
+        self.assertEqual(key, "신한카드")
+        self.assertEqual(info["phones"][0]["number"], "1544-7000")
+        info, key = knowledge.resolve_brand(KB, "세브란스병원-연세의료원", "세브란스병원 (연세의료원)")
+        self.assertEqual(info["phones"][0]["number"], "1599-1004")
+        info, key = knowledge.resolve_brand(KB, "신한-sol트래블-체크", "신한 SOL트래블 체크")
+        self.assertEqual(key, "신한카드")
+        info, key = knowledge.resolve_brand(KB, "unknown-slug", "처음보는서비스")
+        self.assertIsNone(info)
+
+    def test_scam_types_have_three_checks_and_phones(self):
+        self.assertEqual(len(KB["scam_types"]), 3)
+        for s in KB["scam_types"]:
+            self.assertEqual(len(s["check"]), 3, s["id"])
+            self.assertGreaterEqual(len(s["never"]), 3, s["id"])
+            for n in ["112", "1332", "118"]:
+                self.assertIn(n, s["phones"], s["id"])
+
+    def test_no_secret_key_in_tracked_files(self):
+        """API 키(grk_...)가 .env 밖의 파일에 들어가면 안 된다."""
+        offenders = []
+        for p in ROOT.rglob("*"):
+            if not p.is_file():
+                continue
+            rel = p.relative_to(ROOT).as_posix()
+            if rel == ".env" or rel.startswith("data/raw/") or rel.startswith("preview") or rel.endswith(".png"):
+                continue
+            try:
+                text = p.read_text(encoding="utf-8", errors="ignore")
+            except Exception:
+                continue
+            if "grk_" in text and "grk_발급받은_키" not in text:
+                offenders.append(rel)
+        self.assertEqual(offenders, [], offenders)
+
+    def test_gitignore_has_env(self):
+        self.assertIn(".env", (ROOT / ".gitignore").read_text(encoding="utf-8").split())
+
+
+class EasyEngineTests(unittest.TestCase):
+    def test_clean_text_removes_markdown(self):
+        raw = "**굵게** [네이버페이](https://pay.naver.com) [1] _aqsma_abc_1\n| 이름 | 특징 |\n| --- | --- |\n| 네이버페이 | 포인트 |"
+        out = easy.clean_text(raw)
+        self.assertNotIn("**", out)
+        self.assertNotIn("https://", out)
+        self.assertNotIn("[1]", out)
+        self.assertNotIn("---", out)
+        self.assertIn("네이버페이", out)
+        self.assertIn("포인트", out)
+
+    def test_glossary_replacement_and_josa(self):
+        gsorted = sorted(KB["glossary"], key=lambda g: len(g["term"]), reverse=True)
+        out, terms = easy.simplify_sentence("비대면 진료 앱의 연회비를 확인합니다.", gsorted)
+        self.assertIn("집에서 받는 진료", out)
+        self.assertIn("카드 1년 사용료를", out)  # 바뀐 말에 맞춰 조사도 '를'로
+        self.assertNotIn("연회비", out)
+        self.assertTrue(any(t["term"] in ("비대면 진료", "연회비") for t in terms))
+        self.assertIn("확인해요", out)
+
+    def test_josa(self):
+        self.assertEqual(easy.josa("카카오뱅크", "은는"), "는")
+        self.assertEqual(easy.josa("알뜰폰", "은는"), "은")
+        self.assertEqual(easy.josa("네이버 AI 탭", "은는"), "은")
+        self.assertEqual(easy.fix_josa("요금 상품를 확인"), "요금 상품을 확인")
+
+    def test_question_view(self):
+        q = SNAP["questions"]["telecom-best-general-5"]
+        view = easy.build_easy_question_view(q, KB["glossary"], KB.get("aliases"))
+        self.assertEqual(view["total_models"], 6)
+        self.assertEqual(len(view["models"]), 6)
+        self.assertTrue(view["consensus"])
+        self.assertEqual(view["consensus"][0]["model_count"], q["mention_summary"][0]["model_count"])
+        for m in view["models"]:
+            self.assertTrue(m["summary"])
+            for s in m["sentences"]:
+                self.assertTrue(s["easy"])
+                self.assertLessEqual(len(s["easy"]), 100)
+
+
+if __name__ == "__main__":
+    unittest.main()

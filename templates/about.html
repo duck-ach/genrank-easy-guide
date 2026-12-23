@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-head">
+  <p class="eyebrow">자료 안내</p>
+  <h1>이 안내소는 어떤 자료를 쓰나요?</h1>
+  <p class="lead">GenRank.com API v2로 받은 실제 측정 결과 위에, 쉬운 말 사전과 사기 주의 지식을 얹었어요.</p>
+</header>
+
+<section class="card" aria-labelledby="stats-h">
+  <h2 id="stats-h">지금 들어 있는 자료</h2>
+  <dl class="stat-grid">
+    <div><dt>측정 주</dt><dd>{{ stats.week_start or '—' }}</dd></div>
+    <div><dt>방법론</dt><dd>v{{ stats.methodology_version or '—' }}</dd></div>
+    <div><dt>분야(카테고리)</dt><dd>{{ stats.categories }}개</dd></div>
+    <div><dt>질문</dt><dd>{{ stats.questions }}개</dd></div>
+    <div><dt>서비스·브랜드</dt><dd>{{ stats.brands }}개</dd></div>
+    <div><dt>자료 받은 때</dt><dd>{{ stats.generated_at or '—' }}</dd></div>
+  </dl>
+  <p class="small muted">측정 주 {{ stats.week_start }} · 출처: GenRank.com</p>
+</section>
+
+<section class="card section" aria-labelledby="api-h">
+  <h2 id="api-h">GenRank.com API v2에서 쓴 경로</h2>
+  <ul class="api-list">
+    {% for path, desc in api_paths %}
+    <li><code>{{ path }}</code><br><span class="small muted">{{ desc }}</span></li>
+    {% endfor %}
+  </ul>
+  <p class="small muted">API 키는 서버의 환경변수 <code>GENRANK_API_KEY</code> 또는 <code>.env</code> 파일에서만 읽고, 화면·소스코드·저장소에는 넣지 않아요. 하루 호출 한도를 지키려고 결과를 <code>data/genrank-snapshot.json</code>에 캐시해 두고 화면은 그 파일만 읽어요.</p>
+</section>
+
+<section class="card section" aria-labelledby="news-source-h">
+  <h2 id="news-source-h">첫 화면의 최신 사기·해킹 뉴스는요?</h2>
+  <ul class="dot-list">
+    <li>첫 화면 ‘오늘 꼭 조심하세요’는 웹 검색으로 확인한 최신 보이스피싱·스미싱·해킹·개인정보유출 보도를 쉬운 말로 줄인 <code>data/scam-news.json</code>에서 보여 줘요. (갱신 {{ scam_news_updated or '—' }} · {{ scam_news_count }}건)</li>
+    <li>기사 제목·발생 일자·출처(언론사와 기사 주소)를 함께 적고, ‘이렇게 하세요 3가지’는 어르신이 바로 할 수 있는 일로 정리했어요.</li>
+    <li>새 소식은 <code>python3 scripts/fetch_scam_news.py</code>로 갱신하며, 손으로 확인해 적은 항목은 그대로 둬요.</li>
+  </ul>
+</section>
+
+<section class="card section" aria-labelledby="rule-h">
+  <h2 id="rule-h">출처 표기와 한계</h2>
+  <ul class="dot-list">
+    <li>순위·점수·답변 원문은 GenRank.com의 측정 결과를 그대로 가져와요. 측정 주({{ stats.week_start }})와 방법론 버전(v{{ stats.methodology_version }})을 함께 적어요.</li>
+    <li>‘쉬운 말 풀이’는 AI 원문을 규칙으로 다듬은 것이에요. 원래 말은 각 답변의 ‘AI가 한 원래 말 보기’에서 그대로 볼 수 있어요.</li>
+    <li>사기·주의 포인트와 공식 전화번호는 각 기관·회사의 공식 안내를 2026-12-23에 확인해 손으로 정리했어요. 번호는 바뀔 수 있으니 전화 전에 공식 홈페이지에서 한 번 더 확인해 주세요.</li>
+    <li>이 화면은 GenRank.com의 공식 서비스가 아닌 공모전 출품용 프로토타입이에요. GenRank.com이 어떤 브랜드도 보증하지 않아요.</li>
+  </ul>
+</section>
+
+<section class="card section" aria-labelledby="state-h">
+  <h2 id="state-h">이런 때는 이렇게 안내해요</h2>
+  <ul class="dot-list">
+    <li><strong>빈 결과:</strong> 검색 결과가 없거나 추천한 서비스가 없으면 “찾는 결과가 없어요” 카드와 함께 다른 질문을 권해요. (<a href="/search?q=zzzz">빈 검색 결과 예시</a>)</li>
+    <li><strong>느린 응답:</strong> 화면을 불러오는 동안 “화면을 불러오는 중이에요” 안내가 뜨고, 1.2초 넘게 걸리면 “응답이 조금 늦었어요” 배너를 보여 줘요. (<a href="/?slow=1">느린 응답 예시</a>)</li>
+    <li><strong>자료 오류·오래된 자료:</strong> 자료 파일을 못 읽으면 503 안내 화면을, 자료가 2주 넘게 오래됐거나 새로 받다 실패하면 화면 위 배너를 보여 줘요. 상태는 <a href="/healthz">/healthz</a>에서 볼 수 있어요.</li>
+  </ul>
+</section>
+
+{% endblock %}

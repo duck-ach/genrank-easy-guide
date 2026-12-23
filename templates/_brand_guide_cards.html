@@ -1,0 +1,39 @@
+{% if cards %}
+<div class="guide-cards">
+  {% for c in cards %}
+  <article class="card guide-card{% if not c.guide.has_entry %} guide-card-basic{% endif %}">
+    <h3><a href="/brand/{{ c.slug }}">{{ c.name }}</a>{% if c.model_count %} <span class="small muted">· AI {{ c.model_count }}곳이 말함</span>{% endif %}</h3>
+    {% if c.guide.has_entry %}
+      {% if c.guide.one_line %}<p class="one-line">{{ c.guide.one_line }}</p>{% endif %}
+      {% if c.guide.kind %}<p class="small muted">종류: {{ c.guide.kind }}</p>{% endif %}
+      {% if c.guide.cautions %}
+      <div class="caution-block">
+        <h4>사기·주의 포인트</h4>
+        <ul class="dot-list">
+          {% for line in c.guide.cautions %}<li>{{ line }}</li>{% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+      {% if c.guide.phones %}
+      <p class="phone-row">
+        {% for p in c.guide.phones %}
+        <a class="phone-btn" href="tel:{{ p.number|replace('-', '')|replace(' ', '') }}">☎ {{ p.label }} {{ p.number }}</a>
+        {% if p.note %}<span class="small muted">{{ p.note }}</span>{% endif %}
+        {% endfor %}
+      </p>
+      {% else %}
+      <p class="small muted">공식 고객센터 번호는 아직 등록하지 않았어요. 서비스 공식 홈페이지나 카드 뒷면의 번호로 확인하세요.</p>
+      {% endif %}
+      <p class="small"><a href="/brand/{{ c.slug }}">{{ c.name }} 자세히 보기</a></p>
+    {% else %}
+      <p class="small muted">{{ c.guide.one_line }}</p>
+      <p class="small muted">이 서비스만의 주의 정보는 아직 준비하지 못했어요. 공식 홈페이지·공식 번호로 직접 확인하세요.</p>
+      <p class="small"><a href="/brand/{{ c.slug }}">{{ c.name }} 페이지 보기</a></p>
+    {% endif %}
+  </article>
+  {% endfor %}
+</div>
+<p class="small muted">위 카드의 공식 번호는 2026-12-23에 각 회사 공식 안내에서 확인했어요. 카드가 없는 서비스는 이 분야의 기본 주의 사항(아래)을 참고하세요.</p>
+{% else %}
+<p class="empty-note">이 질문에서 AI가 뚜렷하게 추천한 서비스가 없어요. 분야별 주의 사항만 아래에 보여 드려요.</p>
+{% endif %}

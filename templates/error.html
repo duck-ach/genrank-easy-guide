@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card error-box" aria-labelledby="err-h">
+  <p class="eyebrow">오류 {{ code }}</p>
+  <h1 id="err-h">{{ heading }}</h1>
+  <p class="lead">{{ message }}</p>
+  <p>{{ hint }}</p>
+  <div class="hero-actions">
+    <a class="btn btn-primary" href="/">홈으로 가기</a>
+    <a class="btn" href="/scam-guide">사기 주의보 보기</a>
+    <a class="btn" href="/glossary">쉬운 말 사전 보기</a>
+  </div>
+  <form class="hero-search" action="/search" method="get" role="search">
+    <label for="err-q">찾고 싶은 말로 검색하기</label>
+    <div class="search-row">
+      <input id="err-q" name="q" type="search" placeholder="예: 알뜰폰, 노안">
+      <button type="submit" class="btn">찾기</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

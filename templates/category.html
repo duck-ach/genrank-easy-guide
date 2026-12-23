@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block content %}
+<nav class="crumbs" aria-label="현재 위치">
+  <a href="/">홈</a> <span aria-hidden="true">›</span> <span>{{ cat.group_label }}</span> <span aria-hidden="true">›</span> <strong aria-current="page">{{ cat.easy_name }}</strong>
+</nav>
+
+<header class="page-head">
+  <p class="eyebrow">{{ cat.group_label }} · GenRank.com 카테고리 “{{ cat.name_ko }}”</p>
+  <h1>{{ cat.easy_name }}</h1>
+  <p class="lead">{{ cat.easy_desc }}</p>
+  <p class="source-line">
+    측정 주 <strong>{{ cat.week_start }}</strong> · 출처: <a href="{{ cat.source_url }}" target="_blank" rel="noopener">GenRank.com {{ cat.name_ko }} 순위</a>
+    · 방법론 v{{ cat.methodology_version }} · 브랜드 {{ cat.total_brands }}개 중 상위 {{ cat.rankings|length }}개 표시
+  </p>
+</header>
+
+<div class="two-col">
+  <section class="card" aria-labelledby="rank-h">
+    <h2 id="rank-h">AI 6곳이 추천한 순위</h2>
+    <p class="muted">GenRank.com 점수가 높은 순서예요. 점수는 AI가 그 브랜드를 얼마나 자주, 앞에서 말했는지를 합친 값이에요.</p>
+    <ol class="rank-list">
+      {% for r in cat.rankings[:10] %}
+      <li class="rank-row">
+        <span class="rank-num">{{ r.rank }}위</span>
+        <a class="rank-name" href="/brand/{{ r.slug }}">{{ r.name }}</a>
+        <span class="rank-change">
+          {% if r.previous_rank is none %}처음 올라옴
+          {% elif r.previous_rank > r.rank %}▲ {{ r.previous_rank - r.rank }}칸 올랐어요
+          {% elif r.previous_rank < r.rank %}▼ {{ r.rank - r.previous_rank }}칸 내렸어요
+          {% else %}지난주와 같아요{% endif %}
+        </span>
+      </li>
+      {% endfor %}
+    </ol>
+    {% if cat.rankings|length > 10 %}
+    <details class="more-box">
+      <summary>11위부터 {{ cat.rankings|length }}위까지 더 보기</summary>
+      <ol class="rank-list" start="11">
+        {% for r in cat.rankings[10:] %}
+        <li class="rank-row">
+          <span class="rank-num">{{ r.rank }}위</span>
+          <a class="rank-name" href="/brand/{{ r.slug }}">{{ r.name }}</a>
+          <span class="rank-change">
+            {% if r.previous_rank is none %}처음 올라옴
+            {% elif r.previous_rank > r.rank %}▲ {{ r.previous_rank - r.rank }}칸 올랐어요
+            {% elif r.previous_rank < r.rank %}▼ {{ r.rank - r.previous_rank }}칸 내렸어요
+            {% else %}지난주와 같아요{% endif %}
+          </span>
+        </li>
+        {% endfor %}
+      </ol>
+    </details>
+    {% endif %}
+    <p class="small">출처: <a href="{{ cat.source_url }}" target="_blank" rel="noopener">GenRank.com {{ cat.name_ko }}</a> · 측정 주 {{ cat.week_start }}</p>
+  </section>
+
+  <aside class="side-col">
+    <section class="card warn-card" aria-labelledby="caution-h">
+      <h2 id="caution-h">이 분야에서 조심할 것</h2>
+      <ul class="dot-list">
+        {% for line in guide.cautions %}<li>{{ line }}</li>{% endfor %}
+      </ul>
+      <h3>이렇게 확인하세요</h3>
+      <ol class="check-list">
+        {% for line in guide.check %}<li>{{ line }}</li>{% endfor %}
+      </ol>
+      <h3>절대 하지 마세요</h3>
+      <ul class="never-list">
+        {% for line in guide.never %}<li>{{ line }}</li>{% endfor %}
+      </ul>
+      {% if scam %}
+      <p><a class="btn btn-warn btn-small" href="/scam-guide#{{ scam.id }}">관련 사기 주의보: {{ scam.title }}</a></p>
+      {% endif %}
+    </section>
+
+    {% if phones %}
+    <section class="card" aria-labelledby="phone-h">
+      <h2 id="phone-h">공식 고객센터 전화</h2>
+      <ul class="phone-list">
+        {% for p in phones %}
+        <li>
+          <a class="phone-btn" href="tel:{{ p.tel }}">☎ {{ p.label }} {{ p.number }}</a>
+          {% if p.note %}<span class="small muted">{{ p.note }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="small muted">번호는 2026-12-23에 각 회사 공식 안내에서 확인했어요. 문자로 받은 번호는 믿지 말고 여기 번호로 직접 거세요.</p>
+    </section>
+    {% endif %}
+  </aside>
+</div>
+
+<section class="section" aria-labelledby="q-h">
+  <h2 id="q-h">이 분야의 질문 {{ qs|length }}개</h2>
+  {% if qs %}
+  <ul class="q-list">
+    {% for q in qs %}
+    <li>
+      {% if q.has_result %}
+      <a href="/question/{{ q.slug }}">
+        <span class="q-text">{{ q.text }}{% if q.status != 'active' %} <span class="chip">지난 질문</span>{% endif %}</span>
+        <span class="q-sub">
+          {% if q.top_names %}AI가 말한 곳: {{ q.top_names|join(', ') }} · {% endif %}
+          {{ q.weeks_measured or 0 }}주째 측정
+        </span>
+      </a>
+      {% else %}
+      <div class="q-item-off">
+        <span class="q-text">{{ q.text }} <span class="chip">지난 질문</span></span>
+        <span class="q-sub">지금은 묻지 않는 질문이에요. 새 질문은 위 목록에서 볼 수 있어요.</span>
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty-note">이 분야에는 아직 보여 드릴 질문이 없어요. <a href="/">홈으로 돌아가 다른 분야를 골라 보세요.</a></p>
+  {% endif %}
+  {% if cat.total_questions_in_api and cat.total_questions_in_api > (cat.questions|length) %}
+  <p class="small muted">GenRank.com의 ‘{{ cat.name_ko }}’ 분류에는 질문이 모두 {{ cat.total_questions_in_api }}개 있어요. 이 안내소는 어르신이 자주 묻는 질문 {{ cat.questions|length }}개를 골라 보여 드려요.</p>
+  {% endif %}
+</section>
+
+{% set anchor = 'category' %}
+{% include "_family_box.html" %}
+
+{% endblock %}

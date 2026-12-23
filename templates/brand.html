@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block content %}
+<nav class="crumbs" aria-label="현재 위치">
+  <a href="/">홈</a> <span aria-hidden="true">›</span>
+  {% if rankings %}<a href="/category/{{ rankings[0].category }}">{{ rankings[0].easy_name }}</a> <span aria-hidden="true">›</span>{% endif %}
+  <strong aria-current="page">{{ b.name }}</strong>
+</nav>
+
+<header class="page-head">
+  <p class="eyebrow">{% if guide.kind %}{{ guide.kind }} · {% endif %}GenRank.com 서비스 페이지</p>
+  <h1>{{ b.name }}</h1>
+  {% if guide.one_line %}<p class="lead">{{ guide.one_line }}</p>{% endif %}
+  <p class="source-line">
+    출처: <a href="{{ genrank_url }}" target="_blank" rel="noopener">GenRank.com ‘{{ b.name }}’ 페이지</a> · 측정 주 {{ week_start }}
+  </p>
+</header>
+
+<div class="two-col">
+  <section class="card" aria-labelledby="rank-h">
+    <h2 id="rank-h">AI 추천 순위</h2>
+    {% if rankings %}
+    <ul class="rank-list plain">
+      {% for r in rankings %}
+      <li class="rank-row">
+        <span class="rank-num">{{ r.rank }}위</span>
+        <a class="rank-name" href="/category/{{ r.category }}">{{ r.easy_name }}</a>
+        <span class="rank-change">전체 {{ r.total }}곳 중
+          {% if r.previous_rank is none %} · 처음 올라옴
+          {% elif r.previous_rank > r.rank %} · 지난주보다 {{ r.previous_rank - r.rank }}칸 올랐어요
+          {% elif r.previous_rank < r.rank %} · 지난주보다 {{ r.rank - r.previous_rank }}칸 내렸어요
+          {% else %} · 지난주와 같아요{% endif %}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty-note">이 서비스는 아직 카테고리 순위 자료에 없어요. 질문 답변에서 언급된 기록만 있어요.</p>
+    {% endif %}
+  </section>
+
+  <aside class="side-col">
+    <section class="card warn-card" aria-labelledby="caution-h">
+      <h2 id="caution-h">사기·주의 포인트</h2>
+      {% if not guide.has_entry %}
+      <p class="small muted">이 서비스만의 상세 주의 정보는 아직 준비하지 못했어요. 아래는 이 분야의 기본 주의 사항이에요.</p>
+      {% endif %}
+      <ul class="dot-list">
+        {% for line in guide.cautions %}<li>{{ line }}</li>{% endfor %}
+      </ul>
+      <h3>이렇게 확인하세요</h3>
+      <ol class="check-list">
+        {% for line in guide.check %}<li>{{ line }}</li>{% endfor %}
+      </ol>
+      <h3>절대 하지 마세요</h3>
+      <ul class="never-list">
+        {% for line in guide.never %}<li>{{ line }}</li>{% endfor %}
+      </ul>
+      {% if scam %}
+      <p><a class="btn btn-warn btn-small" href="/scam-guide#{{ scam.id }}">관련 사기 주의보: {{ scam.title }}</a></p>
+      {% endif %}
+    </section>
+
+    <section class="card" aria-labelledby="phone-h">
+      <h2 id="phone-h">공식 고객센터 전화</h2>
+      {% if guide.phones %}
+      <ul class="phone-list">
+        {% for p in guide.phones %}
+        <li>
+          <a class="phone-btn" href="tel:{{ p.number|replace('-', '')|replace(' ', '') }}">☎ {{ p.label }} {{ p.number }}</a>
+          {% if p.note %}<span class="small muted">{{ p.note }}</span>{% endif %}
+          {% if p.source %}<span class="small muted">확인: <a href="{{ p.source }}" target="_blank" rel="noopener">공식 안내</a></span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="empty-note">이 서비스의 공식 번호는 아직 등록하지 않았어요. 공식 홈페이지나 카드 뒷면의 번호로 확인하세요. 전화번호 안내는 국번 없이 114예요.</p>
+      {% endif %}
+    </section>
+  </aside>
+</div>
+
+{% if q_rows %}
+<section class="section" aria-labelledby="q-h">
+  <h2 id="q-h">이 서비스가 AI 답변에 나온 질문</h2>
+  <ul class="q-list">
+    {% for q in q_rows %}
+    <li>
+      <a href="/question/{{ q.slug }}">
+        <span class="q-text">{{ q.text }}</span>
+        <span class="q-sub">{{ q.easy_name }}{% if q.model_count %} · AI {{ q.model_count }}곳이 말함{% endif %}{% if q.best_rank %} · 가장 앞선 순위 {{ q.best_rank }}번{% endif %}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% set anchor = 'brand' %}
+{% include "_family_box.html" %}
+
+{% endblock %}

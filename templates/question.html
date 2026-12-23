@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block content %}
+<nav class="crumbs" aria-label="현재 위치">
+  <a href="/">홈</a> <span aria-hidden="true">›</span>
+  <a href="/category/{{ cat.key }}">{{ cat.easy_name }}</a> <span aria-hidden="true">›</span>
+  <strong aria-current="page">질문</strong>
+</nav>
+
+<header class="page-head">
+  <p class="eyebrow">GenRank.com 질문 · {{ cat.easy_name }} · 측정 주 {{ q.week_start }}</p>
+  <h1>{{ q.text }}</h1>
+  <p class="source-line">
+    출처: <a href="{{ q.source_url }}" target="_blank" rel="noopener">GenRank.com 질문 원문</a> · 방법론 v{{ q.methodology_version }}
+    · AI {{ view.total_models }}곳의 답변을 쉬운 말로 풀었어요
+  </p>
+</header>
+
+{% if note %}
+<section class="card note-card" role="note" aria-labelledby="note-h">
+  <h2 id="note-h">먼저 읽어 주세요: {{ note.title }}</h2>
+  <p>{{ note.body }}</p>
+</section>
+{% endif %}
+
+<section class="card" aria-labelledby="consensus-h">
+  <h2 id="consensus-h">AI {{ view.total_models }}곳이 말한 곳</h2>
+  {% if view.consensus %}
+  <ul class="consensus-list">
+    {% for c in view.consensus[:8] %}
+    <li>
+      <a class="consensus-item" href="/brand/{{ c.slug }}">
+        <span class="consensus-name">{{ c.name }}</span>
+        <span class="consensus-count">{{ c.model_count }}/{{ view.total_models }}곳</span>
+        <span class="small muted">{{ c.phrase }}{% if c.best_rank %} · 가장 앞선 순위 {{ c.best_rank }}번{% endif %}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty-note">AI가 뚜렷하게 추천한 서비스를 찾지 못했어요. 아래 답변을 확인해 주세요.</p>
+  {% endif %}
+  <p class="small muted">‘말한 곳 수’는 이번 주 AI {{ view.total_models }}곳의 답변에 그 이름이 나온 곳의 수예요(GenRank.com 답변의 언급 브랜드 기준).</p>
+</section>
+
+<section class="section" aria-labelledby="easy-h">
+  <h2 id="easy-h">AI {{ view.total_models }}곳의 말을 쉬운 말로 풀었어요</h2>
+  <p class="muted">답변마다 핵심 문장만 골라 짧게 바꿨어요. 원래 말이 궁금하면 ‘AI가 한 원래 말 보기’를 펼쳐 보세요. <span class="small">측정 주 {{ q.week_start }} · 출처: GenRank.com</span></p>
+  {% for m in view.models %}
+  <article class="card answer-card" id="answer-{{ loop.index }}" aria-labelledby="answer-h-{{ loop.index }}">
+    <header class="answer-head">
+      <h3 id="answer-h-{{ loop.index }}">{{ m.label }} <span class="small muted">{{ m.full_name }}</span></h3>
+      <button type="button" class="btn btn-small tts-btn" data-tts-target="#answer-body-{{ loop.index }}">이 답변 듣기</button>
+    </header>
+    <p class="answer-summary"><strong>{{ m.summary }}</strong></p>
+    {% if m.status != 'ok' %}<p class="small muted">이 AI는 이번 주에 답을 내지 못했어요 ({{ m.status }}).</p>{% endif %}
+    <div id="answer-body-{{ loop.index }}">
+      <p class="sr-only">{{ m.label }}의 답변을 쉬운 말로 풀었어요.</p>
+      {% if m.sentences %}
+      <ol class="easy-sentences">
+        {% for s in m.sentences %}
+        <li>
+          <span class="easy-sentence">{{ s.easy }}</span>
+          {% if s.terms %}
+          <span class="term-chips">{% for t in s.terms %}<span class="term-chip">{{ t.term }} = {{ t.easy }}</span>{% endfor %}</span>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="empty-note">이 답변에서 쉬운 말로 바꿀 문장을 찾지 못했어요. ‘AI가 한 원래 말 보기’를 펼쳐 확인해 주세요.</p>
+      {% endif %}
+    </div>
+    <details class="more-box">
+      <summary>AI가 한 원래 말 보기</summary>
+      <div class="original-text">{{ m.original }}</div>
+      {% if m.citations %}
+      <p class="small muted">AI가 참고한 곳: {% for c in m.citations[:5] %}{{ c.domain }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+      {% endif %}
+    </details>
+  </article>
+  {% endfor %}
+</section>
+
+<section class="section" aria-labelledby="guide-h">
+  <h2 id="guide-h">추천받은 서비스, 사기·주의 포인트와 공식 전화</h2>
+  {% include "_brand_guide_cards.html" %}
+</section>
+
+{% if guide.cautions %}
+<section class="card warn-card section" aria-labelledby="cat-caution-h">
+  <h2 id="cat-caution-h">{{ cat.easy_name }} 분야에서 함께 조심할 것</h2>
+  <ul class="dot-list">
+    {% for line in guide.cautions %}<li>{{ line }}</li>{% endfor %}
+  </ul>
+  <h3>이렇게 확인하세요</h3>
+  <ol class="check-list">
+    {% for line in guide.check %}<li>{{ line }}</li>{% endfor %}
+  </ol>
+  <h3>절대 하지 마세요</h3>
+  <ul class="never-list">
+    {% for line in guide.never %}<li>{{ line }}</li>{% endfor %}
+  </ul>
+  {% if scam %}
+  <p><a class="btn btn-warn btn-small" href="/scam-guide#{{ scam.id }}">사기 주의보: {{ scam.title }} 보기</a></p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if phones %}
+<section class="card section" aria-labelledby="phone-h">
+  <h2 id="phone-h">공식 고객센터 전화번호 (눌러서 바로 전화)</h2>
+  <ul class="phone-list">
+    {% for p in phones %}
+    <li>
+      <a class="phone-btn" href="tel:{{ p.tel }}">☎ {{ p.label }} {{ p.number }}</a>
+      {% if p.note %}<span class="small muted">{{ p.note }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="small muted">번호는 2026-12-23에 각 회사 공식 안내에서 확인했어요. 문자에 적힌 번호는 믿지 말고, 여기 있는 공식 번호로 직접 거세요.</p>
+</section>
+{% endif %}
+
+{% set anchor = 'question' %}
+{% include "_family_box.html" %}
+
+<section class="card section" aria-labelledby="src-h">
+  <h2 id="src-h">이 질문의 원문은 GenRank.com에 있어요</h2>
+  <p><a href="{{ q.source_url }}" target="_blank" rel="noopener">GenRank.com에서 ‘{{ q.text }}’ 답변 원문과 출처 보기</a></p>
+  <p class="small muted">측정 주 {{ q.week_start }} · 방법론 v{{ q.methodology_version }} · 출처: GenRank.com</p>
+</section>
+
+{% endblock %}

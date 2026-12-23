@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-head">
+  <p class="eyebrow">AI 시대 · 어르신이 자주 당하는 세 가지</p>
+  <h1>AI 시대, 요즘 유행하는<br>사기 주의보</h1>
+  <p class="lead">AI가 좋은 일도 하지만, 나쁜 사람도 AI를 씁니다. 종류는 세 가지예요. 하나씩 천천히 읽어 보세요.</p>
+  <p class="source-line">전화번호 안내: 경찰 112 · 금융감독원 1332 · 한국인터넷진흥원 118</p>
+</header>
+
+{% for s in scams %}
+<section class="card scam-detail" id="{{ s.id }}" aria-labelledby="scam-h-{{ s.id }}">
+  <p class="chip chip-warn">사기 유형 {{ loop.index }}</p>
+  <h2 id="scam-h-{{ s.id }}">{{ s.title }}</h2>
+  <p class="lead">{{ s.one_line }}</p>
+
+  <div class="scam-grid-2">
+    <div class="check-block">
+      <h3>이렇게 확인하세요 (딱 3줄)</h3>
+      <ol class="check-list big">
+        {% for line in s.check %}<li>{{ line }}</li>{% endfor %}
+      </ol>
+    </div>
+    <div class="never-block">
+      <h3>절대 하지 마세요</h3>
+      <ul class="never-list big">
+        {% for line in s.never %}<li>{{ line }}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  {% if s.signs %}
+  <details class="more-box">
+    <summary>이런 모습이면 의심해요 ({{ s.signs|length }}가지)</summary>
+    <ul class="dot-list">
+      {% for line in s.signs %}<li>{{ line }}</li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+
+  <div class="phone-row big-phones" aria-label="확인·신고 전화">
+    {% for p in s.phone_objs %}
+    <a class="phone-btn phone-btn-big" href="tel:{{ p.tel }}">☎ {{ p.label }} <strong>{{ p.number }}</strong></a>
+    {% endfor %}
+  </div>
+  <p class="small muted">확인·신고 전화: {% for p in s.phone_objs %}<strong>{{ p.label }}</strong> — {{ p.note }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+
+  {% if s.related_question_text %}
+  <p class="related-q">관련 질문: <a href="/question/{{ s.related_question }}">{{ s.related_question_text }}</a></p>
+  {% endif %}
+</section>
+{% endfor %}
+
+<section class="card section" aria-labelledby="phones-h">
+  <h2 id="phones-h">꼭 외워 두면 좋은 전화번호</h2>
+  <ul class="phone-list">
+    {% for p in public_phones %}
+    <li>
+      <a class="phone-btn" href="tel:{{ p.number }}">☎ {{ p.label }} <strong>{{ p.number }}</strong></a>
+      <span class="small muted">{{ p.note }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="card section" aria-labelledby="verify-h">
+  <h2 id="verify-h">‘AI 추천 1위’라는 말만 믿지 마세요</h2>
+  <p>어떤 서비스를 ‘AI가 1등으로 추천했다’고 해도, 정말 그런지는 원래 자료(GenRank.com)를 직접 확인하는 게 가장 확실해요. 이 안내소는 GenRank.com의 실제 측정 결과를 그대로 보여 드려요.</p>
+  <p><a class="btn" href="/category/services-financial-banks">은행·뱅킹 순위 보기</a> <a class="btn" href="/category/services-telecom-mobile">이동통신 순위 보기</a></p>
+</section>
+
+{% set anchor = 'scam' %}
+{% include "_family_box.html" %}
+
+{% endblock %}

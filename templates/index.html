@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="sr-only">손주처럼 쉬운 AI 안내소 — 오늘의 사기·해킹 소식과 AI 추천 쉬운 말 안내</h1>
+
+{# ① 고대비 모드 & 글자 크기 & 소리로 듣기 바 #}
+<section class="a11y-bar" aria-labelledby="a11y-h">
+  <h2 id="a11y-h" class="a11y-title">글씨가 작거나 화면이 어두우면 여기를 눌러 주세요</h2>
+  <div class="a11y-groups">
+    <div class="a11y-group">
+      <span class="a11y-label">화면 밝게</span>
+      <button type="button" class="a11y-btn a11y-contrast" id="contrast-toggle" aria-pressed="false">고대비 켜기</button>
+    </div>
+    <div class="a11y-group a11y-group-font" role="group" aria-labelledby="a11y-font-label">
+      <span class="a11y-label" id="a11y-font-label">글자 크기</span>
+      <div class="a11y-fonts">
+        <button type="button" class="a11y-btn a11y-font" data-font-set="normal" aria-pressed="true"><span class="font-sample fs-normal" aria-hidden="true">가</span>보통</button>
+        <button type="button" class="a11y-btn a11y-font" data-font-set="large" aria-pressed="false"><span class="font-sample fs-large" aria-hidden="true">가</span>크게</button>
+        <button type="button" class="a11y-btn a11y-font" data-font-set="xlarge" aria-pressed="false"><span class="font-sample fs-xlarge" aria-hidden="true">가</span>아주 크게</button>
+      </div>
+    </div>
+    <div class="a11y-group">
+      <span class="a11y-label">소리로 듣기</span>
+      <button type="button" class="a11y-btn a11y-tts tts-main" id="tts-page" aria-pressed="false" data-tts-default="1">이 화면 소리로 듣기</button>
+    </div>
+  </div>
+</section>
+
+{# ② 오늘/최근 조심해야 할 사기·해킹·개인정보유출 뉴스 #}
+<section class="section news-section" aria-labelledby="news-h">
+  <div class="section-head">
+    <p class="eyebrow">실제로 있었던 최근 소식{% if scam_news.updated_label %} · {{ scam_news.updated_label }}{% endif %}</p>
+    <h2 id="news-h">오늘 꼭 조심하세요</h2>
+    <p class="lead">요즘 한국에서 생긴 보이스피싱·스미싱·해킹·개인정보유출 소식이에요. 날짜와 출처를 꼭 확인하세요.</p>
+  </div>
+
+  {% if scam_news.lead %}
+  {% set n = scam_news.lead %}
+  <article class="card news-lead" aria-labelledby="news-title-{{ n.id }}">
+    <p class="news-meta">
+      <span class="chip chip-warn">{{ n.kind }}</span>
+      <time class="news-date" datetime="{{ n.date }}">{{ n.date_label }}</time>
+      <span class="news-outlet">{{ n.source.outlet }} 보도</span>
+    </p>
+    <h3 id="news-title-{{ n.id }}">{{ n.title }}</h3>
+    <p class="news-summary">{{ n.summary }}</p>
+    <div class="news-actions">
+      <h4>이렇게 하세요 (3가지)</h4>
+      <ol class="check-list big">
+        {% for a in n.actions %}<li>{{ a }}</li>{% endfor %}
+      </ol>
+    </div>
+    <p class="small muted">출처: <a href="{{ n.source.url }}" target="_blank" rel="noopener">{{ n.source.outlet }} — {{ n.source.title }}</a> ({{ n.source.published }})</p>
+  </article>
+  {% endif %}
+
+  {% if scam_news.rest %}
+  <div class="news-grid">
+    {% for n in scam_news.rest %}
+    <article class="card news-card" aria-labelledby="news-title-{{ n.id }}">
+      <p class="news-meta">
+        <span class="chip chip-warn">{{ n.kind }}</span>
+        <time class="news-date" datetime="{{ n.date }}">{{ n.date_label }}</time>
+      </p>
+      <h3 id="news-title-{{ n.id }}">{{ n.title }}</h3>
+      <p class="news-summary">{{ n.summary }}</p>
+      <div class="news-actions">
+        <h4>이렇게 하세요 (3가지)</h4>
+        <ol class="check-list big">
+          {% for a in n.actions %}<li>{{ a }}</li>{% endfor %}
+        </ol>
+      </div>
+      <p class="small muted">출처: <a href="{{ n.source.url }}" target="_blank" rel="noopener">{{ n.source.outlet }} — {{ n.source.title }}</a> ({{ n.source.published }})</p>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if scam_news.more %}
+  <details class="more-box news-more">
+    <summary>그 밖의 최근 소식 {{ scam_news.more|length }}건 더 보기</summary>
+    <ul class="news-more-list">
+      {% for n in scam_news.more %}
+      <li>
+        <time datetime="{{ n.date }}">{{ n.date_label }}</time>
+        <span class="chip chip-warn">{{ n.kind }}</span>
+        <strong>{{ n.title }}</strong>
+        <a href="{{ n.source.url }}" target="_blank" rel="noopener">{{ n.source.outlet }} 보도 보기</a>
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
+
+{# ③ AI 시대 요즘 유행하는 사기 주의보 3종 요약 + /scam-guide #}
+<section class="section" aria-labelledby="scam-h">
+  <h2 id="scam-h">AI 시대, 요즘 유행하는 사기 주의보</h2>
+  <p class="lead">AI를 나쁜 사람도 씁니다. 딱 세 가지만 기억하세요.</p>
+  <div class="scam-grid">
+    {% for s in scam_types %}
+    <article class="card scam-card">
+      <p class="chip chip-warn">사기 주의 {{ loop.index }}</p>
+      <h3><a href="/scam-guide#{{ s.id }}">{{ s.title }}</a></h3>
+      <p>{{ s.one_line }}</p>
+      <a class="btn btn-small" href="/scam-guide#{{ s.id }}">확인하는 방법 3줄 보기</a>
+    </article>
+    {% endfor %}
+  </div>
+  <p class="scam-guide-link"><a class="btn btn-warn" href="/scam-guide">AI 시대 사기 주의보 자세히 보기 (확인·신고 전화 112·1332·118)</a></p>
+</section>
+
+{# ④ AI 추천 쉬운 말 확인 — 핵심 3개 버튼 + 검색 #}
+<section class="section" aria-labelledby="quick-h">
+  <h2 id="quick-h">AI 추천 쉬운 말 확인</h2>
+  <p class="lead">어르신이 가장 많이 궁금해하는 세 가지만 골랐어요. 누르면 AI가 추천한 곳을 쉬운 말로 풀고, 사기 주의와 공식 전화번호까지 알려드려요.</p>
+  <div class="quick-grid">
+    {% for q in quick_links %}
+    <a class="quick-card" href="{{ q.url }}">
+      <span class="quick-num" aria-hidden="true">{{ loop.index }}</span>
+      <span class="quick-label">{{ q.label }}</span>
+      <span class="quick-desc">{{ q.desc }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  <form class="hero-search quick-search" action="/search" method="get" role="search">
+    <label for="hero-q">궁금한 것을 쉬운 말로 적어 보세요</label>
+    <div class="search-row">
+      <input id="hero-q" name="q" type="search" placeholder="예: 알뜰폰, 노안, 신용대출" autocomplete="off">
+      <button type="submit" class="btn btn-primary">찾기</button>
+    </div>
+  </form>
+  <p class="source-line">AI 추천 자료 출처: <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener">GenRank.com</a> · 측정 주 {{ week_start }} · <a href="/glossary">쉬운 말 사전</a> · <a href="/about">자료 안내</a></p>
+</section>
+
+{% endblock %}

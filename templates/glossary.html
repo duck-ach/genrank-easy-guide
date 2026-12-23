@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-head">
+  <p class="eyebrow">쉬운 말 사전</p>
+  <h1>어려운 말, 쉬운 말로 바꿔 드려요</h1>
+  <p class="lead">은행·통신·보험·병원 안내에 자주 나오는 어려운 말 {{ terms|length }}개를 쉬운 말로 풀었어요.</p>
+  <div class="filter-row">
+    <label for="glossary-filter">찾고 싶은 말을 적어 보세요</label>
+    <input id="glossary-filter" type="search" placeholder="예: 약정, 실손, 알뜰폰" autocomplete="off">
+    <p id="glossary-count" class="small muted" role="status" aria-live="polite"></p>
+  </div>
+</header>
+
+<dl class="glossary-list" id="glossary-list">
+  {% for g in terms %}
+  <div class="glossary-item card" data-term="{{ g.term|lower }} {{ g.easy|lower }} {{ g.example|default('')|lower }}">
+    <dt>{{ g.term }}</dt>
+    <dd>
+      <p class="easy-meaning"><strong>쉬운 말:</strong> {{ g.easy }}</p>
+      {% if g.example %}<p class="small muted">예: {{ g.example }}</p>{% endif %}
+    </dd>
+  </div>
+  {% endfor %}
+</dl>
+<p id="glossary-empty" class="empty-note" hidden>찾는 말이 없어요. 다른 말로 적어 보거나 <a href="/search">전체 검색</a>을 해 보세요.</p>
+
+{% endblock %}
