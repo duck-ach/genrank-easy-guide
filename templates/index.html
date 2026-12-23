@@ -2,14 +2,10 @@
 {% block content %}
 <h1 class="sr-only">손주처럼 쉬운 AI 안내소 — 오늘의 사기·해킹 소식과 AI 추천 쉬운 말 안내</h1>
 
-{# ① 고대비 모드 & 글자 크기 & 소리로 듣기 바 #}
+{# ① 화면 보기 설정 — 첫 화면을 가리지 않는 슬림 툴바 #}
 <section class="a11y-bar" aria-labelledby="a11y-h">
   <h2 id="a11y-h" class="a11y-title">글씨가 작거나 화면이 어두우면 여기를 눌러 주세요</h2>
   <div class="a11y-groups">
-    <div class="a11y-group">
-      <span class="a11y-label">화면 밝게</span>
-      <button type="button" class="a11y-btn a11y-contrast" id="contrast-toggle" aria-pressed="false">고대비 켜기</button>
-    </div>
     <div class="a11y-group a11y-group-font" role="group" aria-labelledby="a11y-font-label">
       <span class="a11y-label" id="a11y-font-label">글자 크기</span>
       <div class="a11y-fonts">
@@ -18,7 +14,11 @@
         <button type="button" class="a11y-btn a11y-font" data-font-set="xlarge" aria-pressed="false"><span class="font-sample fs-xlarge" aria-hidden="true">가</span>아주 크게</button>
       </div>
     </div>
-    <div class="a11y-group">
+    <div class="a11y-group a11y-group-contrast">
+      <span class="a11y-label">화면 밝게</span>
+      <button type="button" class="a11y-btn a11y-contrast" id="contrast-toggle" aria-pressed="false">고대비 켜기</button>
+    </div>
+    <div class="a11y-group a11y-group-tts">
       <span class="a11y-label">소리로 듣기</span>
       <button type="button" class="a11y-btn a11y-tts tts-main" id="tts-page" aria-pressed="false" data-tts-default="1">이 화면 소리로 듣기</button>
     </div>

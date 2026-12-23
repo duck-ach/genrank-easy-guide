@@ -10,12 +10,20 @@
 from __future__ import annotations
 
 import io
+import os
 import sys
 import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+
+# Linux에서 Chromium이 필요한 공유 라이브러리를 찾을 수 있게 도와준다.
+_SYSLIBS = Path("/workspace/syslibs/root/usr/lib/x86_64-linux-gnu")
+if _SYSLIBS.is_dir():
+    _prev = os.environ.get("LD_LIBRARY_PATH", "")
+    if str(_SYSLIBS) not in _prev:
+        os.environ["LD_LIBRARY_PATH"] = str(_SYSLIBS) + ((":" + _prev) if _prev else "")
 
 from werkzeug.serving import make_server  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
@@ -26,6 +34,42 @@ import app as app_module  # noqa: E402
 PORT = 5057
 BASE = f"http://127.0.0.1:{PORT}"
 GIF_SIZE = (390, 844)
+
+
+def check_mobile_layout(page, label: str) -> dict:
+    """390px 화면에서 가로 넘침 0px과 네비·글자 크기 버튼 정렬을 확인한다."""
+    info = page.evaluate(
+        """() => {
+          const de = document.documentElement;
+          const nav = [...document.querySelectorAll('.nav-inner > a')].map(a => {
+            const r = a.getBoundingClientRect();
+            return { text: a.textContent.trim(), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+          });
+          const fonts = [...document.querySelectorAll('.a11y-font')].map(b => {
+            const r = b.getBoundingClientRect();
+            return { y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+          });
+          const news = document.querySelector('#news-h');
+          const lead = document.querySelector('.news-lead h3');
+          return {
+            scrollWidth: de.scrollWidth,
+            innerWidth: window.innerWidth,
+            navRows: new Set(nav.map(n => n.y)).size,
+            fontRows: new Set(fonts.map(f => f.y)).size,
+            fontSameHeight: fonts.length ? Math.max(...fonts.map(f => f.h)) - Math.min(...fonts.map(f => f.h)) <= 1 : null,
+            newsTop: news ? Math.round(news.getBoundingClientRect().top) : null,
+            leadTitleBottom: lead ? Math.round(lead.getBoundingClientRect().bottom) : null,
+          };
+        }"""
+    )
+    overflow = info["scrollWidth"] - info["innerWidth"]
+    print(
+        f"[390px] {label}: 가로 넘침 {overflow}px · 메뉴 줄 {info['navRows']} · "
+        f"글자 크기 버튼 줄 {info['fontRows']} (높이 같음: {info['fontSameHeight']}) · "
+        f"'오늘 꼭 조심하세요' 위치 {info['newsTop']}px · 대표 뉴스 제목 끝 {info['leadTitleBottom']}px"
+    )
+    info["overflow"] = overflow
+    return info
 
 
 def _img(page, **kwargs) -> Image.Image:
@@ -167,6 +211,10 @@ def main():
             page = ctx.new_page()
             resp = page.goto(BASE + "/", wait_until="networkidle")
             print("GET / (mobile) ->", resp.status)
+            mobile_home = check_mobile_layout(page, "/")
+            assert mobile_home["overflow"] == 0, "390px 첫 화면 가로 넘침"
+            assert mobile_home["navRows"] == 1, "모바일 메뉴가 한 줄이 아님"
+            assert mobile_home["fontRows"] == 1 and mobile_home["fontSameHeight"], "글자 크기 버튼이 한 줄 3등분이 아님"
             page.screenshot(path=str(ROOT / "preview-mobile-top.png"), full_page=False)
             shots.append("preview-mobile-top.png")
             page.screenshot(path=str(ROOT / "preview-mobile.png"), full_page=True)
@@ -175,6 +223,7 @@ def main():
             # 3) 질문 화면 (쉬운 말 풀이) — 모바일
             resp = page.goto(BASE + "/question/telecom-best-general-5", wait_until="networkidle")
             print("GET /question/telecom-best-general-5 ->", resp.status)
+            assert check_mobile_layout(page, "/question/...")["overflow"] == 0, "390px 질문 화면 가로 넘침"
             page.screenshot(path=str(ROOT / "preview-question-top.png"), full_page=False)
             shots.append("preview-question-top.png")
             page.screenshot(path=str(ROOT / "preview-question-mobile.png"), full_page=True)
@@ -183,11 +232,20 @@ def main():
             # 4) 사기 주의보 — 모바일
             resp = page.goto(BASE + "/scam-guide", wait_until="networkidle")
             print("GET /scam-guide ->", resp.status)
+            assert check_mobile_layout(page, "/scam-guide")["overflow"] == 0, "390px 사기 주의보 가로 넘침"
             page.screenshot(path=str(ROOT / "preview-scam-top.png"), full_page=False)
             shots.append("preview-scam-top.png")
             page.screenshot(path=str(ROOT / "preview-scam-mobile.png"), full_page=True)
             shots.append("preview-scam-mobile.png")
             ctx.close()
+
+            # 4-b) 그 밖의 화면도 390px 가로 넘침 0px 확인
+            for extra in ["/category/services-financial-banks", "/brand/카카오뱅크", "/glossary", "/about", "/search?q=알뜰폰"]:
+                ctx_extra = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, is_mobile=True, has_touch=True)
+                p_extra = ctx_extra.new_page()
+                p_extra.goto(BASE + extra, wait_until="networkidle")
+                assert check_mobile_layout(p_extra, extra)["overflow"] == 0, f"390px {extra} 가로 넘침"
+                ctx_extra.close()
 
             # 5) 움직이는 GIF 2종
             shots.append(make_accessibility_gif(browser).name)

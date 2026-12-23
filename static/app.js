@@ -1,5 +1,6 @@
 /* 손주처럼 쉬운 AI 안내소 — 화면 돕기 스크립트
-   글자 크기 3단계, 고대비, 소리로 듣기(Web Speech API), 문구 복사, 느린 응답 안내, 용어 사전 거르기 */
+   글자 크기 3단계, 고대비, 소리로 듣기(Web Speech API + 서버 TTS 보조), 문구 복사,
+   느린 응답 안내, 용어 사전 거르기 */
 (function () {
   "use strict";
 
@@ -13,6 +14,11 @@
   }
   function safeSet(key, value) {
     try { window.localStorage.setItem(key, value); } catch (e) { /* 저장 못 해도 동작은 계속 */ }
+  }
+
+  function announce(message) {
+    var el = document.getElementById("tts-status");
+    if (el) { el.textContent = ""; window.setTimeout(function () { el.textContent = message; }, 30); }
   }
 
   // ---------------------------------------------------------------------
@@ -67,94 +73,436 @@
   }
 
   // ---------------------------------------------------------------------
-  // 3) 소리로 듣기 (Web Speech API)
+  // 3) 소리로 듣기 — iOS Safari에서도 끊기지 않게
+  //    - 긴 글은 100자 안팎 문장 청크로 나누어 하나씩 순차 재생
+  //    - cancel() 직후 바로 speak() 하지 않고 잠깐 쉬었다가 시작
+  //    - ko-KR 목소리를 먼저 고르고, 없으면 기본 목소리로 폴백
+  //    - 시작/에러/지연(무음) 감시로 버튼이 '멈추기' 상태에 갇히지 않게 함
+  //    - Web Speech API가 실패하면 /api/tts(서버 gTTS) 오디오로 이어 읽기
+  //    - 둘 다 안 되면 "무음 모드를 끄거나 사파리에서 열어 주세요" 토스트
   // ---------------------------------------------------------------------
   var ttsSupported = typeof window.speechSynthesis !== "undefined" && typeof window.SpeechSynthesisUtterance !== "undefined";
   var speakingBtn = null;
+  var ttsSession = null;
+  var ttsSessionSeq = 0;
+  var koVoice = null;
+  var audioEl = null;
+  var toastTimer = null;
 
-  function announce(message) {
-    var el = document.getElementById("tts-status");
-    if (el) { el.textContent = ""; window.setTimeout(function () { el.textContent = message; }, 30); }
+  var SPEECH_CHUNK_LEN = 90;      // 100자 안팎 청크
+  var START_TIMEOUT_MS = 2400;    // 이 시간 안에 소리가 시작되지 않으면 무음으로 판단
+  var NEXT_DELAY_MS = 40;         // 청크 사이 짧은 숨 고르기
+  var RESTART_DELAY_MS = 150;     // cancel() 뒤 바로 speak() 하면 iOS에서 씹히는 문제 방지
+  var SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEAIlYAAESsAAACABAAZGF0YQQAAAAAAA==";
+
+  function toastEl() {
+    var el = document.getElementById("tts-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "tts-toast";
+      el.className = "toast";
+      el.setAttribute("role", "alert");
+      el.setAttribute("aria-live", "assertive");
+      el.hidden = true;
+      document.body.appendChild(el);
+    }
+    return el;
   }
 
-  function resetSpeakButton() {
-    if (!speakingBtn) return;
-    var defaultLabel = speakingBtn.getAttribute("data-label") || "이 화면 소리로 듣기";
-    speakingBtn.setAttribute("aria-pressed", "false");
-    speakingBtn.textContent = defaultLabel;
-    speakingBtn = null;
+  function showToast(message, ms) {
+    var el = toastEl();
+    el.textContent = message;
+    el.hidden = false;
+    // 다음 프레임에 보여야 전환 효과가 살아난다
+    window.setTimeout(function () { el.classList.add("toast-show"); }, 10);
+    if (toastTimer) window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () {
+      el.classList.remove("toast-show");
+      el.hidden = true;
+    }, ms || 9000);
   }
 
-  function stopSpeaking() {
-    if (ttsSupported) window.speechSynthesis.cancel();
-    resetSpeakButton();
-    announce("읽기를 멈췄어요.");
+  function pickKoreanVoice() {
+    if (!ttsSupported || typeof window.speechSynthesis.getVoices !== "function") return null;
+    var voices = [];
+    try { voices = window.speechSynthesis.getVoices() || []; } catch (e) { voices = []; }
+    var ko = [];
+    for (var i = 0; i < voices.length; i++) {
+      var lang = (voices[i].lang || "").toLowerCase();
+      if (lang.indexOf("ko") === 0) ko.push(voices[i]);
+    }
+    if (!ko.length) return null;
+    function score(v) {
+      var s = 0;
+      var lang = (v.lang || "").toLowerCase();
+      var name = (v.name || "").toLowerCase();
+      if (lang === "ko-kr") s += 4;
+      if (/yuna|sora|korean|한국|google/.test(name)) s += 2;
+      if (v.localService) s += 1;
+      if (v["default"]) s += 1;
+      return s;
+    }
+    ko.sort(function (a, b) { return score(b) - score(a); });
+    return ko[0];
+  }
+
+  function initVoices() {
+    if (!ttsSupported) return;
+    try {
+      koVoice = pickKoreanVoice();
+      if (typeof window.speechSynthesis.addEventListener === "function") {
+        window.speechSynthesis.addEventListener("voiceschanged", function () { koVoice = pickKoreanVoice(); });
+      } else if ("onvoiceschanged" in window.speechSynthesis) {
+        window.speechSynthesis.onvoiceschanged = function () { koVoice = pickKoreanVoice(); };
+      }
+    } catch (e) { koVoice = null; }
   }
 
   function cleanForSpeech(text) {
     return (text || "").replace(/\s+/g, " ").trim();
   }
+  // 문장/구두점 단위로 나눈 뒤 100자 안팎으로 묶는다. 너무 긴 문장은 쉼표·공백에서 자른다.
+  function buildSpeechChunks(text, maxLen) {
+    // 줄바꿈은 문장 경계로 살리고, 나머지 공백만 정리한다
+    var body = (text || "").replace(/[ \t\r\f\v]+/g, " ").replace(/ *\n+ */g, "\n").trim();
+    if (!body) return [];
+    if (body.length > 9000) body = body.slice(0, 9000) + " … 내용이 길어서 앞부분만 읽었어요.";
+    maxLen = maxLen || SPEECH_CHUNK_LEN;
+    var parts = body.match(/[^.!?。？！\n]+[.!?。？！\n]?/g) || [body];
+    var chunks = [];
+    var buf = "";
+    function flush() { if (buf.trim()) chunks.push(buf.trim()); buf = ""; }
+    function splitLong(s) {
+      var rest = s.trim();
+      while (rest.length > maxLen) {
+        var slice = rest.slice(0, maxLen);
+        var cut = Math.max(slice.lastIndexOf(", "), slice.lastIndexOf(" · "), slice.lastIndexOf(" "));
+        if (cut < Math.floor(maxLen * 0.4)) cut = maxLen - 1;
+        chunks.push(rest.slice(0, cut + 1).trim());
+        rest = rest.slice(cut + 1).trim();
+      }
+      if (rest) chunks.push(rest);
+    }
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i].replace(/\s+/g, " ").trim();
+      if (!p) continue;
+      if (p.length > maxLen) {
+        flush();
+        splitLong(p);
+      } else if ((buf ? buf + " " + p : p).length > maxLen) {
+        flush();
+        buf = p;
+      } else {
+        buf = buf ? buf + " " + p : p;
+      }
+    }
+    flush();
+    return chunks;
+  }
 
-  function startSpeaking(text, btn) {
-    if (!ttsSupported) {
-      announce("이 브라우저는 소리 읽기를 지원하지 않아요.");
-      window.alert("이 브라우저는 소리 읽기를 지원하지 않아요. 크롬·사파리·엣지 브라우저에서 열어 보세요.");
+  // 소리로 읽을 본문: 첫 화면의 접근성 툴바(버튼 글자)는 빼고 본문만 읽는다.
+  function textForSpeech(rootEl) {
+    if (!rootEl) return "";
+    var out = [];
+    var BLOCK = /^(P|DIV|LI|H1|H2|H3|H4|H5|H6|DT|DD|SECTION|ARTICLE|HEADER|FOOTER|NAV|OL|UL|DL|TR|BLOCKQUOTE|BR|TIME|FIGCAPTION)$/;
+    function walk(node) {
+      if (!node) return;
+      if (node.nodeType === 3) { out.push(node.nodeValue); return; }
+      if (node.nodeType !== 1) return;
+      var tag = node.tagName;
+      if (tag === "SCRIPT" || tag === "STYLE" || tag === "BUTTON" || tag === "TEXTAREA" || tag === "INPUT") return;
+      if (node.hidden) return;
+      var cls = node.className || "";
+      if (typeof cls === "string" && /(^|\s)(a11y-bar|tools|nav-search)(\s|$)/.test(cls)) return;
+      var block = BLOCK.test(tag);
+      if (block) out.push("\n");
+      for (var c = node.firstChild; c; c = c.nextSibling) walk(c);
+      if (block) out.push("\n");
+    }
+    try { walk(rootEl); } catch (e) { return rootEl.innerText || rootEl.textContent || ""; }
+    return out.join("");
+  }
+
+  function getAudioEl() {
+    if (!audioEl) {
+      audioEl = new Audio();
+      audioEl.preload = "auto";
+      audioEl.setAttribute("playsinline", "");
+    }
+    return audioEl;
+  }
+
+  // 아이폰은 사용자 손가락(클릭) 순간에 오디오를 한 번 재생해 두어야
+  // 나중에 서버 TTS 오디오를 재생할 수 있다. 클릭 처리 안에서 바로 호출한다.
+  function unlockAudio() {
+    try {
+      var a = getAudioEl();
+      if (a._unlocked) return;
+      a.muted = true;
+      a.src = SILENT_WAV;
+      var p = a.play();
+      if (p && typeof p.then === "function") {
+        p.then(function () {
+          if (a._url) { a.muted = false; a._unlocked = true; return; } // 이미 서버 오디오가 잡힌 경우
+          try { a.pause(); a.removeAttribute("src"); a.load(); } catch (e) {}
+          a.muted = false;
+          a._unlocked = true;
+        }, function () { a.muted = false; });
+      } else {
+        a._unlocked = true;
+      }
+    } catch (e) { /* 잠금 해제 실패해도 speechSynthesis는 계속 시도 */ }
+  }
+
+  function stopAudioElement() {
+    if (!audioEl) return;
+    var a = audioEl;
+    if (a._onEnded) { a.removeEventListener("ended", a._onEnded); a._onEnded = null; }
+    if (a._onError) { a.removeEventListener("error", a._onError); a._onError = null; }
+    try { a.pause(); } catch (e) {}
+    if (a._url) { try { URL.revokeObjectURL(a._url); } catch (e) {} a._url = null; }
+    try { a.removeAttribute("src"); a.load(); } catch (e) {}
+  }
+
+  function clearSessionTimers(s) {
+    if (!s) return;
+    if (s.startTimer) { window.clearTimeout(s.startTimer); s.startTimer = null; }
+    if (s.stallTimer) { window.clearTimeout(s.stallTimer); s.stallTimer = null; }
+    if (s.nextTimer) { window.clearTimeout(s.nextTimer); s.nextTimer = null; }
+  }
+
+  function resetSpeakButton() {
+    if (!speakingBtn) return;
+    var btn = speakingBtn;
+    speakingBtn = null;
+    var defaultLabel = btn.getAttribute("data-label") || "이 화면 소리로 듣기";
+    btn.setAttribute("aria-pressed", "false");
+    btn.classList.remove("tts-playing");
+    btn.textContent = defaultLabel;
+  }
+
+  function stopSpeaking(silent) {
+    var s = ttsSession;
+    ttsSession = null;
+    if (s) {
+      s.stopped = true;
+      clearSessionTimers(s);
+    }
+    if (ttsSupported) {
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+    }
+    stopAudioElement();
+    resetSpeakButton();
+    if (!silent) announce("읽기를 멈췄어요.");
+  }
+
+  function finishSpeaking(session) {
+    if (ttsSession !== session) return;
+    clearSessionTimers(session);
+    session.stopped = true;
+    ttsSession = null;
+    stopAudioElement();
+    resetSpeakButton();
+    announce("다 읽었어요.");
+  }
+
+  function failSpeaking(session) {
+    if (ttsSession !== session) return;
+    stopSpeaking(true);
+    var msg = "소리가 나지 않으면 휴대폰 무음 모드를 끄거나, 사파리(Safari) 브라우저에서 다시 열어 주세요.";
+    announce(msg);
+    showToast(msg, 10000);
+  }
+
+  // Web Speech API가 말을 시작하지 못하거나(무음) 오류가 나면 서버 TTS 오디오로 이어 읽는다.
+  function fallbackFromSpeech(session, reason) {
+    if (ttsSession !== session || session.stopped) return;
+    if (session.mode === "server") return; // 이미 서버 오디오로 넘어간 뒤의 중복 호출 무시
+    session.mode = "server";
+    clearSessionTimers(session);
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+    announce("기본 음성으로 읽지 못해 서버 음성으로 이어서 읽어요.");
+    session.nextTimer = window.setTimeout(function () {
+      if (ttsSession !== session || session.stopped) return;
+      playServerAudio(session);
+    }, 60);
+  }
+
+  function fetchServerChunk(session, idx) {
+    if (session.serverPromises[idx]) return session.serverPromises[idx];
+    var p = fetch("/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: session.chunks[idx] })
+    }).then(function (res) {
+      if (!res.ok) throw new Error("tts-http-" + res.status);
+      var ct = res.headers.get("Content-Type") || "";
+      if (ct.indexOf("audio") < 0) throw new Error("tts-not-audio");
+      return res.blob();
+    });
+    // 같은 약속을 다른 조각이 또 기다릴 수 있게 저장
+    session.serverPromises[idx] = p;
+    p["catch"](function () { delete session.serverPromises[idx]; });
+    return p;
+  }
+
+  function playServerAudio(session) {
+    if (ttsSession !== session || session.stopped || session.mode !== "server") return;
+    if (session.idx >= session.chunks.length) { finishSpeaking(session); return; }
+    var idx = session.idx;
+    fetchServerChunk(session, idx).then(function (blob) {
+      if (ttsSession !== session || session.stopped || session.idx !== idx) return;
+      var a = getAudioEl();
+      stopAudioElement();
+      var url = URL.createObjectURL(blob);
+      a._url = url;
+      a._onEnded = function () {
+        if (ttsSession !== session || session.stopped) return;
+        session.idx = idx + 1;
+        playServerAudio(session);
+      };
+      a._onError = function () {
+        if (ttsSession === session) failSpeaking(session);
+      };
+      a.addEventListener("ended", a._onEnded);
+      a.addEventListener("error", a._onError);
+      a.muted = false;
+      a.src = url;
+      var playPromise = a.play();
+      if (playPromise && typeof playPromise.then === "function") {
+        playPromise.then(function () {
+          // 지금 조각이 나는 동안 다음 조각을 미리 받아 둔다
+          if (ttsSession === session && idx + 1 < session.chunks.length) {
+            fetchServerChunk(session, idx + 1)["catch"](function () {});
+          }
+        }, function () {
+          if (ttsSession === session) failSpeaking(session);
+        });
+      }
+    })["catch"](function () {
+      if (ttsSession !== session || session.stopped) return;
+      failSpeaking(session);
+    });
+  }
+
+  function speakChunk(session) {
+    if (ttsSession !== session || session.stopped) return;
+    if (session.mode !== "speech") return;
+    if (session.idx >= session.chunks.length) { finishSpeaking(session); return; }
+
+    var chunkIdx = session.idx;
+    var chunk = session.chunks[chunkIdx];
+    var u;
+    try {
+      u = new window.SpeechSynthesisUtterance(chunk);
+    } catch (e) {
+      fallbackFromSpeech(session, "utterance");
       return;
     }
-    window.speechSynthesis.cancel();
-    resetSpeakButton();
+    u.lang = "ko-KR";
+    if (koVoice) { try { u.voice = koVoice; } catch (e) {} }
+    u.rate = 0.95;
+    u.pitch = 1.0;
+    u.volume = 1.0;
 
-    var body = cleanForSpeech(text);
-    if (!body) { announce("읽을 내용이 없어요."); return; }
-    if (body.length > 6000) body = body.slice(0, 6000) + " … 내용이 길어서 앞부분만 읽었어요.";
+    var started = false;
 
-    var chunks = body.match(/[^.!?。\n]+[.!?。]?/g) || [body];
-    var joined = [];
-    var buf = "";
-    for (var i = 0; i < chunks.length; i++) {
-      if ((buf + chunks[i]).length > 220) { if (buf) joined.push(buf); buf = chunks[i]; }
-      else { buf += chunks[i]; }
+    u.onstart = function () {
+      if (ttsSession !== session || session.stopped || session.mode !== "speech" || session.idx !== chunkIdx) return;
+      started = true;
+      session.started = true;
+      if (session.startTimer) { window.clearTimeout(session.startTimer); session.startTimer = null; }
+      if (session.stallTimer) window.clearTimeout(session.stallTimer);
+      // 소리가 시작된 뒤에도 끝이 오지 않으면(멈춤) 감지한다
+      session.stallTimer = window.setTimeout(function () {
+        if (ttsSession !== session || session.stopped || session.idx !== chunkIdx) return;
+        fallbackFromSpeech(session, "stall");
+      }, Math.max(8000, chunk.length * 320 + 5000));
+    };
+
+    u.onend = function () {
+      if (ttsSession !== session || session.stopped || session.mode !== "speech") return;
+      if (session.idx !== chunkIdx) return;
+      if (session.startTimer) { window.clearTimeout(session.startTimer); session.startTimer = null; }
+      if (session.stallTimer) { window.clearTimeout(session.stallTimer); session.stallTimer = null; }
+      session.idx = chunkIdx + 1;
+      if (session.idx >= session.chunks.length) { finishSpeaking(session); return; }
+      session.nextTimer = window.setTimeout(function () { speakChunk(session); }, NEXT_DELAY_MS);
+    };
+
+    u.onerror = function (ev) {
+      if (ttsSession !== session || session.stopped || session.mode !== "speech") return;
+      var err = ev && ev.error ? ev.error : "";
+      if (err === "interrupted" || err === "canceled") return; // 사용자가 멈춘 경우
+      fallbackFromSpeech(session, err || "error");
+    };
+
+    // 말이 시작되기 전에 조용히 멈춰 버리는 경우(아이폰 무음 등)를 감지
+    if (session.startTimer) window.clearTimeout(session.startTimer);
+    session.startTimer = window.setTimeout(function () {
+      if (ttsSession !== session || session.stopped || session.mode !== "speech" || started || session.idx !== chunkIdx) return;
+      fallbackFromSpeech(session, "no-start");
+    }, START_TIMEOUT_MS);
+
+    try {
+      var synth = window.speechSynthesis;
+      if (synth.paused) synth.resume();
+      synth.speak(u);
+    } catch (e) {
+      fallbackFromSpeech(session, "throw");
     }
-    if (buf) joined.push(buf);
+  }
 
-    var utterQueue = [];
-    for (var k = 0; k < joined.length; k++) {
-      var u = new window.SpeechSynthesisUtterance(joined[k].trim());
-      u.lang = "ko-KR";
-      u.rate = 0.92;
-      u.pitch = 1.0;
-      utterQueue.push(u);
-    }
-    if (!utterQueue.length) return;
+  function startSpeaking(text, btn) {
+    var wasActive = !!(ttsSession || speakingBtn);
+    if (wasActive) stopSpeaking(true); else resetSpeakButton();
 
+    var chunks = buildSpeechChunks(text, SPEECH_CHUNK_LEN);
+    if (!chunks.length) { announce("읽을 내용이 없어요."); return; }
+
+    var session = {
+      id: ++ttsSessionSeq,
+      chunks: chunks,
+      idx: 0,
+      stopped: false,
+      started: false,
+      mode: ttsSupported ? "speech" : "server",
+      serverPromises: {}
+    };
+    ttsSession = session;
     speakingBtn = btn;
+
     var defaultLabel = btn.getAttribute("data-label") || btn.textContent.trim();
     btn.setAttribute("data-label", defaultLabel);
     btn.setAttribute("aria-pressed", "true");
-    btn.textContent = "읽기를 멈추려면 누르세요";
+    btn.classList.add("tts-playing");
+    btn.textContent = "읽기 멈추기";
+    announce("소리로 읽기를 시작해요.");
 
-    utterQueue[utterQueue.length - 1].onend = function () {
-      if (speakingBtn === btn) { resetSpeakButton(); announce("다 읽었어요."); }
-    };
-    utterQueue[utterQueue.length - 1].onerror = function () {
-      if (speakingBtn === btn) { resetSpeakButton(); }
-    };
+    function begin() {
+      if (ttsSession !== session || session.stopped) return;
+      if (!ttsSupported) { playServerAudio(session); return; }
+      speakChunk(session);
+    }
 
-    announce("소리로 읽기 시작해요.");
-    for (var j = 0; j < utterQueue.length; j++) {
-      window.speechSynthesis.speak(utterQueue[j]);
+    if (wasActive) {
+      // cancel() 뒤 바로 speak() 하면 iOS Safari에서 소리가 씹히므로 잠깐 기다린다
+      session.nextTimer = window.setTimeout(begin, RESTART_DELAY_MS);
+    } else {
+      begin(); // 첫 재생은 클릭 순간에 바로 시작해야 아이폰에서도 소리가 난다
     }
   }
 
   function initTts() {
+    initVoices();
     var pageBtn = document.getElementById("tts-page");
     if (pageBtn) {
       pageBtn.setAttribute("data-label", "이 화면 소리로 듣기");
       pageBtn.addEventListener("click", function () {
+        unlockAudio();
         if (speakingBtn === pageBtn) { stopSpeaking(); return; }
-        var main = document.getElementById("main");
-        var text = main ? main.innerText : document.body.innerText;
-        startSpeaking(text, pageBtn);
+        var main = document.getElementById("main") || document.body;
+        startSpeaking(textForSpeech(main), pageBtn);
       });
     }
     var answerBtns = document.querySelectorAll(".tts-btn[data-tts-target]");
@@ -162,14 +510,15 @@
       (function (btn) {
         btn.setAttribute("data-label", btn.textContent.trim());
         btn.addEventListener("click", function () {
+          unlockAudio();
           if (speakingBtn === btn) { stopSpeaking(); return; }
           var target = document.querySelector(btn.getAttribute("data-tts-target"));
           if (!target) return;
-          startSpeaking(target.innerText || target.textContent, btn);
+          startSpeaking(textForSpeech(target), btn);
         });
       })(answerBtns[i]);
     }
-    window.addEventListener("pagehide", function () { if (ttsSupported) window.speechSynthesis.cancel(); });
+    window.addEventListener("pagehide", function () { stopSpeaking(true); });
   }
 
   // ---------------------------------------------------------------------

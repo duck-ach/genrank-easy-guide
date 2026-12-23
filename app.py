@@ -9,9 +9,14 @@ GenRank.com API v2에서 받아 둔 스냅샷(data/genrank-snapshot.json)과
 """
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import os
+import re
+import threading
 import time
+from collections import OrderedDict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote, urlencode
@@ -21,12 +26,24 @@ from flask import Flask, Response, abort, render_template, request
 import easy
 import knowledge
 
+try:  # 서버 TTS 보조(선택 의존성). 없어도 앱은 그대로 동작한다.
+    from gtts import gTTS as _GTTS
+    _GTTS_IMPORT_ERROR = None
+except Exception as _exc:  # pragma: no cover - 설치 환경에 따라 달라짐
+    _GTTS = None
+    _GTTS_IMPORT_ERROR = str(_exc)
+
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
 SNAPSHOT_PATH = DATA_DIR / "genrank-snapshot.json"
 SCAM_NEWS_PATH = DATA_DIR / "scam-news.json"
 FETCH_LOG_PATH = DATA_DIR / "raw" / "fetch-log.json"
 KST = timezone(timedelta(hours=9))
+
+TTS_MAX_CHARS = 400
+TTS_CACHE_MAX = 24
+_TTS_CACHE: "OrderedDict[str, bytes]" = OrderedDict()
+_TTS_LOCK = threading.Lock()
 
 SITE_NAME = "손주처럼 쉬운 AI 안내소"
 SITE_TAGLINE = "AI가 추천한 은행·통신·보험·병원, 어려운 말은 쉽게 풀고 사기 주의까지 알려드려요"
@@ -653,6 +670,63 @@ def about():
     )
 
 
+# ---------------------------------------------------------------------------
+# 서버 TTS 보조 경로 (아이폰 speechSynthesis가 무음으로 멈출 때 쓰는 오디오)
+# ---------------------------------------------------------------------------
+def _tts_synthesize(text: str) -> bytes:
+    """한국어 텍스트를 MP3 바이트로 합성한다. (테스트에서 바꿔 끼울 수 있게 분리)"""
+    if _GTTS is None:
+        raise RuntimeError("gTTS를 쓸 수 없습니다.")
+    buf = io.BytesIO()
+    _GTTS(text=text, lang="ko").write_to_fp(buf)
+    return buf.getvalue()
+
+
+def _tts_json(message: str, status: int) -> Response:
+    return Response(
+        json.dumps({"ok": False, "error": message}, ensure_ascii=False),
+        mimetype="application/json",
+        status=status,
+    )
+
+
+@app.route("/api/tts", methods=["POST"])
+def api_tts():
+    """speechSynthesis가 아이폰에서 안 나올 때 브라우저가 부르는 서버 소리 읽기."""
+    payload = request.get_json(silent=True)
+    raw = payload.get("text") if isinstance(payload, dict) else None
+    text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(raw or ""))
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text:
+        return _tts_json("읽을 내용이 없어요.", 400)
+    if len(text) > TTS_MAX_CHARS:
+        return _tts_json(f"한 번에 {TTS_MAX_CHARS}자까지 읽을 수 있어요.", 413)
+    if _GTTS is None:
+        return _tts_json("지금은 서버 소리 읽기를 쓸 수 없어요.", 503)
+
+    key = hashlib.sha1(text.encode("utf-8")).hexdigest()
+    with _TTS_LOCK:
+        audio = _TTS_CACHE.get(key)
+        if audio is not None:
+            _TTS_CACHE.move_to_end(key)
+    if audio is None:
+        try:
+            audio = _tts_synthesize(text)
+        except Exception as exc:  # 네트워크·외부 서비스 오류 → 브라우저가 안내 토스트를 띄운다
+            app.logger.warning("서버 TTS 합성 실패: %s", exc)
+            return _tts_json("지금은 서버 소리 읽기를 쓸 수 없어요.", 503)
+        if not audio:
+            return _tts_json("지금은 서버 소리 읽기를 쓸 수 없어요.", 503)
+        with _TTS_LOCK:
+            _TTS_CACHE[key] = audio
+            while len(_TTS_CACHE) > TTS_CACHE_MAX:
+                _TTS_CACHE.popitem(last=False)
+
+    resp = Response(audio, mimetype="audio/mpeg")
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @app.route("/healthz")
 def healthz():
     snap = load_snapshot()
@@ -666,6 +740,8 @@ def healthz():
         "questions": len((snap or {}).get("questions") or {}),
         "scam_news": len(load_scam_news().get("items") or []),
         "scam_news_updated_at": load_scam_news().get("updated_at"),
+        "tts_server": _GTTS is not None,
+        "tts_max_chars": TTS_MAX_CHARS,
     }
     return Response(json.dumps(payload, ensure_ascii=False), mimetype="application/json",
                     status=200 if snap is not None else 503)
@@ -673,7 +749,7 @@ def healthz():
 
 @app.route("/robots.txt")
 def robots():
-    body = "User-agent: *\nAllow: /\n\nSitemap: " + SITE_URL + "/sitemap.xml\n"
+    body = "User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: " + SITE_URL + "/sitemap.xml\n"
     return Response(body, mimetype="text/plain")
 
 

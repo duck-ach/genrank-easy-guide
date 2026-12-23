@@ -486,5 +486,103 @@ class ReadmeAndPhonePartsTests(unittest.TestCase):
         self.assertEqual(knowledge.phone_display("SK 7모바일 고객센터", "1599-0999"), "SK 7모바일 고객센터 1599-0999")
 
 
+class TtsApiAndDesignTests(unittest.TestCase):
+    """아이폰 음성 버그 수정(서버 TTS 보조)과 새 디자인 토큰 검증."""
+
+    @classmethod
+    def setUpClass(cls):
+        app_module.app.testing = True
+        cls.client = app_module.app.test_client()
+
+    def test_api_tts_rejects_empty_and_long_text(self):
+        self.assertEqual(self.client.get("/api/tts").status_code, 405)
+        r = self.client.post("/api/tts", json={"text": "   "})
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(json.loads(r.get_data(as_text=True))["ok"])
+        r = self.client.post("/api/tts", json={"text": "가" * (app_module.TTS_MAX_CHARS + 1)})
+        self.assertEqual(r.status_code, 413)
+        self.assertFalse(json.loads(r.get_data(as_text=True))["ok"])
+        r = self.client.post("/api/tts", data="not json", content_type="text/plain")
+        self.assertEqual(r.status_code, 400)
+
+    def test_api_tts_synthesizes_audio_and_caches(self):
+        calls = []
+        old = app_module._tts_synthesize
+        text = "테스트 문장이에요. 소리로 읽어 보세요."
+        key = __import__("hashlib").sha1(text.encode("utf-8")).hexdigest()
+        with app_module._TTS_LOCK:
+            app_module._TTS_CACHE.pop(key, None)
+        try:
+            app_module._tts_synthesize = lambda t: (calls.append(t), b"ID3fake-mp3")[1]
+            r1 = self.client.post("/api/tts", json={"text": text})
+            r2 = self.client.post("/api/tts", json={"text": "  " + text + "  "})
+        finally:
+            app_module._tts_synthesize = old
+            with app_module._TTS_LOCK:
+                app_module._TTS_CACHE.pop(key, None)
+        self.assertEqual(r1.status_code, 200)
+        self.assertEqual(r1.mimetype, "audio/mpeg")
+        self.assertEqual(r1.data, b"ID3fake-mp3")
+        self.assertEqual(r1.headers.get("Cache-Control"), "no-store")
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2.data, b"ID3fake-mp3")
+        self.assertEqual(len(calls), 1)  # 같은 문장은 한 번만 합성
+
+    def test_api_tts_returns_503_when_unavailable(self):
+        old = app_module._GTTS
+        try:
+            app_module._GTTS = None
+            r = self.client.post("/api/tts", json={"text": "안녕하세요"})
+        finally:
+            app_module._GTTS = old
+        self.assertEqual(r.status_code, 503)
+        payload = json.loads(r.get_data(as_text=True))
+        self.assertFalse(payload["ok"])
+        self.assertIn("error", payload)
+
+    def test_healthz_reports_tts_server(self):
+        payload = json.loads(self.client.get("/healthz").get_data(as_text=True))
+        self.assertIn("tts_server", payload)
+        self.assertIsInstance(payload["tts_server"], bool)
+        self.assertEqual(payload["tts_max_chars"], app_module.TTS_MAX_CHARS)
+
+    def test_robots_disallows_api(self):
+        self.assertIn("Disallow: /api/", self.client.get("/robots.txt").get_data(as_text=True))
+
+    def test_home_has_toast_and_ios_tts_script(self):
+        html = self.client.get("/").get_data(as_text=True)
+        self.assertIn('id="tts-toast"', html)
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        for needle in [
+            "buildSpeechChunks", "SPEECH_CHUNK_LEN", "ko-KR", "voiceschanged",
+            "START_TIMEOUT_MS", "fallbackFromSpeech", "/api/tts", "unlockAudio",
+            "무음 모드", "사파리", "onerror", "onend",
+        ]:
+            self.assertIn(needle, js)
+        # 100자 안팎 청크인지
+        chunk_len = int(re.search(r"SPEECH_CHUNK_LEN\s*=\s*(\d+)", js).group(1))
+        self.assertGreaterEqual(chunk_len, 60)
+        self.assertLessEqual(chunk_len, 120)
+
+    def test_design_tokens_and_mobile_layout_rules(self):
+        css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
+        for token in ["#F8F9FA", "#FFFFFF", "#DCE1E7", "#15334E", "#1E6B4E", "#A63D2F", "--tap:", "--gap:", "--radius:"]:
+            self.assertIn(token, css)
+        # 터치 영역 48px 이상 · 모바일 4칸 메뉴 · 글자 크기 3등분
+        self.assertIn("max(48px", css)
+        self.assertIn("repeat(4, minmax(0, 1fr))", css)
+        self.assertIn("repeat(3, minmax(0, 1fr))", css)
+        self.assertNotIn("#FBF6EA", css)
+        self.assertNotIn("#FFE500", css.split('html[data-contrast="high"]')[0])  # 밝은 모드에는 원색 노랑 없음
+        html = self.client.get("/").get_data(as_text=True)
+        self.assertIn('name="theme-color" content="#F8F9FA"', html)
+
+    def test_requirements_include_gtts(self):
+        req = (ROOT / "requirements.txt").read_text(encoding="utf-8").lower()
+        self.assertIn("gtts", req)
+        self.assertIn("flask", req)
+        self.assertIn("gunicorn", req)
+
+
 if __name__ == "__main__":
     unittest.main()
