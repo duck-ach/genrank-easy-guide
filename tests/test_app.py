@@ -420,7 +420,10 @@ class DataTests(unittest.TestCase):
             self.assertTrue(it["source"]["outlet"], it["id"])
         dates = [it["date"] for it in items]
         self.assertEqual(dates, sorted(dates, reverse=True))
-        self.assertEqual(dates[0], "2026-12-23")
+        # 최신 뉴스 날짜는 매일 바뀌므로 갱신일과 크게 벌어지지 않는지만 본다.
+        from datetime import date as _date
+        self.assertTrue(0 <= (_date.fromisoformat(data["updated_at"][:10]) - _date.fromisoformat(dates[0])).days <= 7,
+                        dates[0])
         kinds = {it["kind"] for it in items}
         self.assertTrue({"개인정보유출", "스미싱", "보이스피싱"} <= kinds, kinds)
 
