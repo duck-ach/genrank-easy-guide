@@ -736,6 +736,61 @@ class TtsApiAndDesignTests(unittest.TestCase):
             app_module._EDGE_TTS = old_e
             app_module._GTTS = old_g
 
+    def test_tts_text_naturalizes_dates_and_keeps_phone_numbers(self):
+        n = app_module.naturalize_tts_text
+        self.assertEqual(n("개인정보유출 2026.12.23 · 오늘"), "개인정보유출 2026년 12월 23일, 오늘")
+        self.assertEqual(n("2026-12-23 보도"), "2026년 12월 23일 보도")
+        self.assertEqual(n("2026. 12. 23. 확인"), "2026년 12월 23일 확인")
+        self.assertEqual(n("12/23 공지"), "12월 23일 공지")
+        self.assertEqual(n("12.23. 공지"), "12월 23일 공지")
+        self.assertEqual(n("소수 3.14와 1.5% 인상"), "소수 3.14와 1.5% 인상")
+        for phone in ["1588-3333", "112", "1332", "118"]:
+            self.assertIn(phone, n(f"전화 {phone} · 상담"))
+
+    def test_api_tts_naturalizes_text_before_synthesis(self):
+        calls = []
+        old = app_module._tts_synthesize
+        raw = "개인정보유출 2026.12.23 · 오늘 보도"
+        expected = "개인정보유출 2026년 12월 23일, 오늘 보도"
+        key = __import__("hashlib").sha1(expected.encode("utf-8")).hexdigest()
+        with app_module._TTS_LOCK:
+            app_module._TTS_CACHE.pop(key, None)
+        try:
+            app_module._tts_synthesize = lambda t: (calls.append(t), b"ID3native")[1]
+            r = self.client.post("/api/tts", json={"text": raw})
+        finally:
+            app_module._tts_synthesize = old
+            with app_module._TTS_LOCK:
+                app_module._TTS_CACHE.pop(key, None)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(calls, [expected])
+
+    def test_edge_tts_uses_news_anchor_voice_settings(self):
+        seen = {}
+
+        class FakeComm:
+            def __init__(self, text, voice, **kwargs):
+                seen.update({"text": text, "voice": voice})
+                seen.update(kwargs)
+
+            async def stream(self):
+                yield {"type": "audio", "data": b"ID3"}
+
+        class FakeEdge:
+            Communicate = FakeComm
+
+        old = app_module._EDGE_TTS
+        try:
+            app_module._EDGE_TTS = FakeEdge
+            audio = app_module.asyncio.run(app_module._edge_tts_audio("테스트"))
+        finally:
+            app_module._EDGE_TTS = old
+        self.assertEqual(audio, b"ID3")
+        self.assertIn("SunHi", seen["voice"])
+        self.assertEqual(seen["voice"], app_module.EDGE_TTS_VOICE)
+        self.assertEqual(seen["rate"], app_module.EDGE_TTS_RATE)
+        self.assertEqual(seen["pitch"], app_module.EDGE_TTS_PITCH)
+
     def test_healthz_reports_tts_server(self):
         payload = json.loads(self.client.get("/healthz").get_data(as_text=True))
         self.assertIn("tts_server", payload)
@@ -755,6 +810,7 @@ class TtsApiAndDesignTests(unittest.TestCase):
             "START_TIMEOUT_MS", "fallbackFromSpeech", "/api/tts?text=", "sharedAudio",
             "unlockSharedAudio", "isIosOrMobile", "SERVER_FIRST", "소리 준비 중", "소리 멈추기",
             "playing", "무음 모드", "사파리", "onerror", "onend",
+            "naturalizeDates", "KOREAN_ORDINALS", "blockPause",
         ]:
             self.assertIn(needle, js)
         # 클릭 핸들러 안에서 동기적으로 src 설정 + play()를 호출하는지(앞에 fetch/setTimeout 없이)

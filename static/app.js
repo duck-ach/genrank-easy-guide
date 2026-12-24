@@ -172,65 +172,126 @@
   function cleanForSpeech(text) {
     return (text || "").replace(/\s+/g, " ").trim();
   }
-  // 문장/구두점 단위로 나눈 뒤 100자 안팎으로 묶는다. 너무 긴 문장은 쉼표·공백에서 자른다.
+
+  // 2026-12-23 / 2026.12.23 / 2026. 12. 23. → "2026년 12월 23일"
+  // 12/23, 12.23 → "12월 23일" (전화번호 1588-3333·112·1332와 소수 1.5는 건드리지 않는다)
+  function naturalizeDates(text) {
+    var s = text || "";
+    s = s.replace(/(^|[^\d])(\d{4})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})(?!\d)\.?/g, function (m, pre, y, mo, d) {
+      var mm = parseInt(mo, 10), dd = parseInt(d, 10);
+      if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return m;
+      return pre + y + "년 " + mm + "월 " + dd + "일";
+    });
+    function md(m, pre, mo, d) {
+      var mm = parseInt(mo, 10), dd = parseInt(d, 10);
+      if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return m;
+      return pre + mm + "월 " + dd + "일";
+    }
+    s = s.replace(/(^|[^\d])(\d{1,2})\s*\/\s*(\d{1,2})(?!\d)(?!\s*%)(?!\s*\.\d)/g, md);
+    s = s.replace(/(^|[^\d])(\d{1,2})\.(\d{1,2})\.(?!\d)/g, md);
+    return s;
+  }
+
+  function naturalizeForSpeech(text) {
+    var s = naturalizeDates(text || "");
+    s = s.replace(/\s*[·•]\s*/g, ", ");
+    s = s.replace(/[ \t\r\f\v]+/g, " ").replace(/ *\n+ */g, "\n").trim();
+    return s;
+  }
+
+  function endWithPeriod(s) {
+    var t = (s || "").trim();
+    if (!t) return "";
+    if (/[.!?。？！…:,]$/.test(t)) return t;
+    return t + ".";
+  }
+
+  // 문장/구두점 단위로 나누되, 블록(제목·문단·목록 한 줄)마다 별도 청크로 끊어
+  // 제목 → 본문 → 대처법 사이에 또렷한 쉼(pause, ms)을 넣는다.
   function buildSpeechChunks(text, maxLen) {
-    // 줄바꿈은 문장 경계로 살리고, 나머지 공백만 정리한다
-    var body = (text || "").replace(/[ \t\r\f\v]+/g, " ").replace(/ *\n+ */g, "\n").trim();
+    var body = naturalizeForSpeech(text);
     if (!body) return [];
     if (body.length > 9000) body = body.slice(0, 9000) + " … 내용이 길어서 앞부분만 읽었어요.";
     maxLen = maxLen || SPEECH_CHUNK_LEN;
-    var parts = body.match(/[^.!?。？！\n]+[.!?。？！\n]?/g) || [body];
+    var lines = body.split("\n");
     var chunks = [];
-    var buf = "";
-    function flush() { if (buf.trim()) chunks.push(buf.trim()); buf = ""; }
-    function splitLong(s) {
-      var rest = s.trim();
-      while (rest.length > maxLen) {
-        var slice = rest.slice(0, maxLen);
-        var cut = Math.max(slice.lastIndexOf(", "), slice.lastIndexOf(" · "), slice.lastIndexOf(" "));
-        if (cut < Math.floor(maxLen * 0.4)) cut = maxLen - 1;
-        chunks.push(rest.slice(0, cut + 1).trim());
-        rest = rest.slice(cut + 1).trim();
+    for (var li = 0; li < lines.length; li++) {
+      var line = cleanForSpeech(lines[li]);
+      if (!line) continue;
+      line = endWithPeriod(line);
+      var parts = line.match(/[^.!?。？！]+[.!?。？！]?/g) || [line];
+      var lineChunks = [];
+      var buf = "";
+      function flush() { if (buf.trim()) lineChunks.push(buf.trim()); buf = ""; }
+      function splitLong(s) {
+        var rest = s.trim();
+        while (rest.length > maxLen) {
+          var slice = rest.slice(0, maxLen);
+          var cut = Math.max(slice.lastIndexOf(", "), slice.lastIndexOf(" "), slice.lastIndexOf("·"));
+          if (cut < Math.floor(maxLen * 0.4)) cut = maxLen - 1;
+          lineChunks.push(rest.slice(0, cut + 1).trim());
+          rest = rest.slice(cut + 1).trim();
+        }
+        if (rest) lineChunks.push(rest);
       }
-      if (rest) chunks.push(rest);
-    }
-    for (var i = 0; i < parts.length; i++) {
-      var p = parts[i].replace(/\s+/g, " ").trim();
-      if (!p) continue;
-      if (p.length > maxLen) {
-        flush();
-        splitLong(p);
-      } else if ((buf ? buf + " " + p : p).length > maxLen) {
-        flush();
-        buf = p;
-      } else {
-        buf = buf ? buf + " " + p : p;
+      for (var i = 0; i < parts.length; i++) {
+        var p = cleanForSpeech(parts[i]);
+        if (!p) continue;
+        if (p.length > maxLen) {
+          flush();
+          splitLong(p);
+        } else if ((buf ? buf + " " + p : p).length > maxLen) {
+          flush();
+          buf = p;
+        } else {
+          buf = buf ? buf + " " + p : p;
+        }
+      }
+      flush();
+      if (!lineChunks.length) continue;
+      // 짧은 줄(제목·날짜·소제목)일수록 다음 내용 앞에 조금 더 길게 쉰다.
+      var blockPause = line.length <= 46 ? 520 : 380;
+      for (var k = 0; k < lineChunks.length; k++) {
+        var isLast = k === lineChunks.length - 1;
+        chunks.push({ text: lineChunks[k], pause: isLast ? blockPause : 160 });
       }
     }
-    flush();
     return chunks;
   }
 
+  var KOREAN_ORDINALS = ["첫째", "둘째", "셋째", "넷째", "다섯째", "여섯째", "일곱째", "여덟째", "아홉째", "열째"];
+
   // 소리로 읽을 본문: 첫 화면의 접근성 툴바(버튼 글자)는 빼고 본문만 읽는다.
+  // 블록마다 줄을 바꿔 제목·날짜·본문이 붙여 읽히지 않게 하고, 순서 목록에는 첫째·둘째를 붙인다.
   function textForSpeech(rootEl) {
     if (!rootEl) return "";
     var out = [];
-    var BLOCK = /^(P|DIV|LI|H1|H2|H3|H4|H5|H6|DT|DD|SECTION|ARTICLE|HEADER|FOOTER|NAV|OL|UL|DL|TR|BLOCKQUOTE|BR|TIME|FIGCAPTION|FIGURE)$/;
-    function walk(node) {
+    var BLOCK = /^(P|DIV|LI|H1|H2|H3|H4|H5|H6|DT|DD|SECTION|ARTICLE|HEADER|FOOTER|NAV|OL|UL|DL|TR|BLOCKQUOTE|TIME|FIGCAPTION|FIGURE)$/;
+    function walk(node, parent) {
       if (!node) return;
       if (node.nodeType === 3) { out.push(node.nodeValue); return; }
       if (node.nodeType !== 1) return;
       var tag = node.tagName;
       if (tag === "SCRIPT" || tag === "STYLE" || tag === "BUTTON" || tag === "TEXTAREA" || tag === "INPUT") return;
       if (node.hidden) return;
+      if (node.getAttribute && node.getAttribute("aria-hidden") === "true") return;
       var cls = node.className || "";
       if (typeof cls === "string" && /(^|\s)(a11y-bar|tools|nav-search)(\s|$)/.test(cls)) return;
+      if (tag === "BR") { out.push(" "); return; }
       var block = BLOCK.test(tag);
       if (block) out.push("\n");
-      for (var c = node.firstChild; c; c = c.nextSibling) walk(c);
+      if (tag === "LI" && parent && parent.tagName === "OL") {
+        var ordIdx = 0;
+        for (var sib = parent.firstChild; sib; sib = sib.nextSibling) {
+          if (sib === node) break;
+          if (sib.nodeType === 1 && sib.tagName === "LI") ordIdx++;
+        }
+        out.push((KOREAN_ORDINALS[ordIdx] || (ordIdx + 1) + "번째") + ", ");
+      }
+      for (var c = node.firstChild; c; c = c.nextSibling) walk(c, node);
       if (block) out.push("\n");
     }
-    try { walk(rootEl); } catch (e) { return rootEl.innerText || rootEl.textContent || ""; }
+    try { walk(rootEl, null); } catch (e) { return rootEl.innerText || rootEl.textContent || ""; }
     return out.join("");
   }
 
@@ -387,7 +448,12 @@
       if (session.startTimer) { window.clearTimeout(session.startTimer); session.startTimer = null; }
       var next = idx + 1;
       if (next >= session.chunks.length) { finishSpeaking(session); return; }
-      playServerChunk(session, next);
+      // 제목 → 본문 → 대처법 사이에 청크별 쉼(pause)을 두고 이어 읽는다.
+      var pause = session.chunks[idx].pause || NEXT_DELAY_MS;
+      session.nextTimer = window.setTimeout(function () {
+        if (ttsSession !== session || session.stopped || session.mode !== "server") return;
+        playServerChunk(session, next);
+      }, pause);
     };
     a.onerror = function () {
       if (ttsSession !== session || session.stopped) return;
@@ -400,7 +466,7 @@
     }, SERVER_START_TIMEOUT_MS);
 
     // ↓ 이 두 줄은 클릭 이벤트 핸들러 안에서 동기적으로 실행되어야 iOS User Gesture가 유지된다.
-    sharedAudio.src = "/api/tts?text=" + encodeURIComponent(session.chunks[idx]);
+    sharedAudio.src = "/api/tts?text=" + encodeURIComponent(session.chunks[idx].text);
     var p;
     try {
       p = sharedAudio.play();
@@ -439,7 +505,7 @@
     if (session.idx >= session.chunks.length) { finishSpeaking(session); return; }
 
     var chunkIdx = session.idx;
-    var chunk = session.chunks[chunkIdx];
+    var chunk = session.chunks[chunkIdx].text;
     var u;
     try {
       u = new window.SpeechSynthesisUtterance(chunk);
@@ -449,7 +515,7 @@
     }
     u.lang = "ko-KR";
     if (koVoice) { try { u.voice = koVoice; } catch (e) {} }
-    u.rate = 0.95;
+    u.rate = 0.93;
     u.pitch = 1.0;
     u.volume = 1.0;
 
@@ -476,7 +542,8 @@
       if (session.stallTimer) { window.clearTimeout(session.stallTimer); session.stallTimer = null; }
       session.idx = chunkIdx + 1;
       if (session.idx >= session.chunks.length) { finishSpeaking(session); return; }
-      session.nextTimer = window.setTimeout(function () { speakChunk(session); }, NEXT_DELAY_MS);
+      var pause = session.chunks[chunkIdx].pause || NEXT_DELAY_MS;
+      session.nextTimer = window.setTimeout(function () { speakChunk(session); }, pause);
     };
 
     u.onerror = function (ev) {

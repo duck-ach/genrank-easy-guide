@@ -48,7 +48,12 @@ KST = timezone(timedelta(hours=9))
 
 TTS_MAX_CHARS = 400
 TTS_CACHE_MAX = 24
+# 실제 뉴스 앵커처럼 차분하고 또렷한 톤: 선히(SunHi) 목소리를 조금 느리게(-8%),
+# 조금 낮게(-2Hz) 읽어 제목·날짜·본문이 또박또박 들리게 한다.
 EDGE_TTS_VOICE = "ko-KR-SunHiNeural"
+EDGE_TTS_RATE = "-8%"
+EDGE_TTS_PITCH = "-2Hz"
+EDGE_TTS_VOLUME = "+0%"
 _TTS_CACHE: "OrderedDict[str, bytes]" = OrderedDict()
 _TTS_LOCK = threading.Lock()
 
@@ -753,8 +758,49 @@ def tts_engines() -> list[str]:
     return engines
 
 
+def naturalize_tts_text(text: str) -> str:
+    """읽어 주기용 글자를 한국어 뉴스 낭독에 맞게 다듬는다.
+
+    - 2026-12-23 / 2026.12.23 / 2026. 12. 23. → "2026년 12월 23일"
+    - 12/23, 12.23 → "12월 23일" (소수 1.5 처럼 월·일이 모두 한 자리인 표기는 그대로)
+    - 가운뎃점(·)은 짧게 쉬어 읽도록 쉼표로 바꾼다.
+    - 1588-3333, 112, 1332 같은 전화번호는 건드리지 않는다.
+    """
+    s = text or ""
+
+    def _ymd(m: re.Match) -> str:
+        y, mo, d = int(m.group(2)), int(m.group(3)), int(m.group(4))
+        try:
+            date(y, mo, d)
+        except ValueError:
+            return m.group(0)
+        return f"{m.group(1)}{y}년 {mo}월 {d}일"
+
+    s = re.sub(r"(^|[^\d])(\d{4})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})(?!\d)\.?", _ymd, s)
+
+    def _md(m: re.Match) -> str:
+        mo, d = int(m.group(2)), int(m.group(3))
+        if not (1 <= mo <= 12 and 1 <= d <= 31):
+            return m.group(0)
+        return f"{m.group(1)}{mo}월 {d}일"
+
+    # 12/23 같은 월/일 표기와 12.23. 처럼 마침표로 닫은 표기만 바꾼다(소수 3.14는 그대로).
+    s = re.sub(r"(^|[^\d])(\d{1,2})\s*/\s*(\d{1,2})(?!\d)(?!\s*%)(?!\s*\.\d)", _md, s)
+    s = re.sub(r"(^|[^\d])(\d{1,2})\.(\d{1,2})\.(?!\d)", _md, s)
+    s = re.sub(r"\s*[·•]\s*", ", ", s)
+    s = re.sub(r"\s*,\s*", ", ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
+
+
 async def _edge_tts_audio(text: str) -> bytes:
-    comm = _EDGE_TTS.Communicate(text, EDGE_TTS_VOICE)
+    comm = _EDGE_TTS.Communicate(
+        text,
+        EDGE_TTS_VOICE,
+        rate=EDGE_TTS_RATE,
+        pitch=EDGE_TTS_PITCH,
+        volume=EDGE_TTS_VOLUME,
+    )
     buf = bytearray()
     async for chunk in comm.stream():
         if isinstance(chunk, dict) and chunk.get("type") == "audio" and chunk.get("data"):
@@ -815,14 +861,17 @@ def api_tts():
     브라우저 캐시(Cache-Control: public, max-age=86400)를 허용한다.
     POST JSON({"text": ...})도 같은 400자 제한·메모리 캐시로 지원한다.
     """
-    text = _tts_text_from_request()
-    if not text:
+    raw_text = _tts_text_from_request()
+    if not raw_text:
         return _tts_json("읽을 내용이 없어요.", 400)
-    if len(text) > TTS_MAX_CHARS:
+    if len(raw_text) > TTS_MAX_CHARS:
         return _tts_json(f"한 번에 {TTS_MAX_CHARS}자까지 읽을 수 있어요.", 413)
     if not tts_engines():
         return _tts_json("지금은 서버 소리 읽기를 쓸 수 없어요.", 503)
 
+    text = naturalize_tts_text(raw_text)
+    if not text:
+        return _tts_json("읽을 내용이 없어요.", 400)
     key = hashlib.sha1(text.encode("utf-8")).hexdigest()
     with _TTS_LOCK:
         audio = _TTS_CACHE.get(key)
