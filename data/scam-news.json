@@ -1,25 +1,25 @@
 {
-  "updated_at": "2026-12-25T08:24:35+09:00",
+  "updated_at": "2026-12-26T08:21:45+09:00",
   "note": "2026-12-23 저녁 KST 기준, 웹 검색으로 확인한 한국의 최신 보이스피싱·스미싱·해킹·개인정보유출 보도(연합뉴스 등)를 쉬운 말로 줄인 자료입니다. 갱신: python3 scripts/fetch_scam_news.py",
   "items": [
     {
-      "id": "auto-leak-20261225-b82e9622",
-      "date": "2026-12-25",
+      "id": "auto-leak-20261226-01587b1c",
+      "date": "2026-12-26",
       "kind": "개인정보유출",
-      "title": "[단독 후속] 랜섬웨어 조직 건라 해킹 주장 커리어넷, 개인정보 유출 공식 확인…이력서·AI 직무역량검사 결과까지",
-      "summary": "데일리시큐 보도에 나온 최신 개인정보유출 소식이에요. 자세한 내용은 아래 출처 기사에서 확인하세요.",
+      "title": "일본골프협회 웹사이트 해킹당해 선수 1만2천여명 개인정보 유출",
+      "summary": "연합뉴스 보도에 나온 최신 개인정보유출 소식이에요. 자세한 내용은 아래 출처 기사에서 확인하세요.",
       "actions": [
         "내가 가입한 서비스인지 확인하고, 공식 앱·홈페이지에서 비밀번호를 바꾸세요.",
         "‘정산금·환불·보상금’을 말하며 보낸 링크는 누르지 말고 공식 고객센터에 전화해 확인하세요.",
         "모르는 결제나 출금이 있는지 통장·카드 내역을 확인하고, 있으면 112·1332에 신고하세요."
       ],
-      "image": "/static/img/news-auto-leak-20261225-b82e9622.png",
-      "image_alt": "노트북에서 뻗어 나온 검은 해커 그림자 손이 이력서 파일을 움켜쥔 채 빼앗아 가고, 신분증과 서류가 연기 구멍으로 빨려 들어가는 커리어넷 개인정보유출 카드",
+      "image": "/static/img/news-auto-leak-20261226-01587b1c.png",
+      "image_alt": "골프장에서 노트북 웹사이트 화면 속 검은 손이 개인정보 서류와 신분증을 빼내 가고, 놀란 골퍼와 빨간 경고 방패가 있는 일본골프협회 개인정보유출 카드",
       "source": {
-        "outlet": "데일리시큐",
-        "title": "[단독 후속] 랜섬웨어 조직 건라 해킹 주장 커리어넷, 개인정보 유출 공식 확인…이력서·AI 직무역량검사 결과까지",
-        "url": "https://news.google.com/rss/articles/CBMibEFVX3lxTE5INUlXRUYtR2ZQc01ycGNFVkpJQW96YUxhd3lvZHhQbHZ1R0RxaE5jYmREck9EejY2NTV5WnpENDgyNUFKdVN1cHU2U1MtdEhxajJDdTZDczRSUVpTODdiQUQ0Y1Zza0EzTTJsUA?oc=5",
-        "published": "2026-12-25"
+        "outlet": "연합뉴스",
+        "title": "일본골프협회 웹사이트 해킹당해 선수 1만2천여명 개인정보 유출",
+        "url": "https://news.google.com/rss/articles/CBMiW0FVX3lxTFBOdzVpS3RhZkVkajBSRjJmXzg3T0NKQ2pmb3pRdlloZ0hPSGdWTGdIM1llRl8tbXJzemhvWGoxUkFGUjd3dElUeEJYcVlzU1NKLWs3ZmljMl96dVnSAWBBVV95cUxPZHRORkFyYkFkX0s2Vm9DcjdnVmNEakpvU2NoV0toMXNSSENjSENkQWl2WVFXejRfdkFtaEhKMXRKXzVpa25EZnhVamdNMUVNdkR1UmtYUW1sbGU2WjNoUzM?oc=5",
+        "published": "2026-12-26"
       },
       "curated": false
     },
